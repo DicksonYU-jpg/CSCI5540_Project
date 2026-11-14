@@ -218,3 +218,43 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ==========================================
+# Python Virtual Environments
+# ==========================================
+qwen-quant-env/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# ==========================================
+# Local Model Weights & Checkpoints (DO NOT PUSH)
+# ==========================================
+*.safetensors
+*.bin
+*.pt
+*.pth
+downloaded_model/
+qwen_base/
+*.Qwen3.5-0.8B*/
+*-AWX-*/
+*-GPTQ-*/
+*-HQQ-*/
+
+# ==========================================
+# Hugging Face & Dataset Caches
+# ==========================================
+.cache/
+huggingface/
+hub/
+datasets/
+
+# ==========================================
+# IDE & OS Specific Files
+# ==========================================
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

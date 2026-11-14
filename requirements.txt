@@ -1,0 +1,12 @@
+torch>=2.2.0
+torchvision
+transformers>=4.40.0
+accelerate>=0.28.0
+huggingface_hub>=0.22.0
+datasets
+safetensors
+sentencepiece
+protobuf
+hqq
+autoawq
+auto-gptq
