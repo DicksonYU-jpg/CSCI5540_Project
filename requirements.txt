@@ -1,10 +1,10 @@
-torch>=2.2.0
+torch>=2.4.0
 torchvision
-transformers>=4.40.0
+git+https://github.com/huggingface/transformers.git
 accelerate>=0.28.0
 huggingface_hub>=0.22.0
-datasets
-safetensors
+datasets>=3.1.0
+safetensors>=0.4.0
 sentencepiece
 protobuf
 hqq

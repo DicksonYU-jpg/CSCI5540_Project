@@ -228,6 +228,7 @@ env/
 __pycache__/
 *.py[cod]
 *$py.class
+source/*
 
 # ==========================================
 # Local Model Weights & Checkpoints (DO NOT PUSH)
@@ -238,10 +239,7 @@ __pycache__/
 *.pth
 downloaded_model/
 qwen_base/
-*.Qwen3.5-0.8B*/
-*-AWX-*/
-*-GPTQ-*/
-*-HQQ-*/
+model/
 
 # ==========================================
 # Hugging Face & Dataset Caches
