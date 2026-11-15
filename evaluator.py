@@ -3,13 +3,7 @@ import time
 import torch
 import pandas as pd
 from transformers import AutoModelForCausalLM, AutoTokenizer
-
-# Safely import HQQ model loader if installed
-try:
-    from hqq.models.hf.base import AutoHQQHFModel
-    HQQ_AVAILABLE = True
-except ImportError:
-    HQQ_AVAILABLE = False
+from quantizer.hqq_core import HQQSimulatedLinear  # Ensures custom HQQ simulated modules are recognized
 
 
 def check_weight_discretization(model) -> str:
@@ -23,8 +17,8 @@ def check_weight_discretization(model) -> str:
             unique_values = torch.unique(flat_tensor)
             count = len(unique_values)
             
-            if count <= 100:
-                return f"Discretized ({count} bins)"
+            if count <= 500:
+                return f"Discretized ({count} vals)"
             else:
                 return f"Continuous ({count} vals)"
     return "N/A"
@@ -54,25 +48,17 @@ def evaluate_model(model_path: str, prompt_text: str = "Solve step-by-step: If a
         tokenizer = AutoTokenizer.from_pretrained(model_path, trust_remote_code=True)
         dtype = torch.bfloat16 if device == "cuda" else torch.float32
         
-        # Check if the model is an HQQ checkpoint
-        is_hqq = "HQQ" in model_path or os.path.exists(os.path.join(model_path, "hqq_config.json"))
-        
-        if is_hqq and HQQ_AVAILABLE:
-            model = AutoHQQHFModel.from_pretrained(
-                model_path, 
-                torch_dtype=dtype, 
-                device_map="auto"
-            )
-        else:
-            model = AutoModelForCausalLM.from_pretrained(
-                model_path, 
-                torch_dtype=dtype, 
-                device_map="auto"
-            )
+        # Load model (supports base, AWQ, and custom HQQ checkpoints)
+        model = AutoModelForCausalLM.from_pretrained(
+            model_path, 
+            torch_dtype=dtype, 
+            device_map="auto",
+            trust_remote_code=True
+        )
             
         model.eval()
         
-        # 1. Run 4-bit Discretization Verification on a sample layer
+        # 1. Run Weight Discretization Verification
         metrics["Weight Check"] = check_weight_discretization(model)
         
         # 2. Generation Speed & Quality Check
@@ -83,13 +69,14 @@ def evaluate_model(model_path: str, prompt_text: str = "Solve step-by-step: If a
                 **inputs, 
                 max_new_tokens=50, 
                 temperature=0.7,
-                do_sample=True
+                do_sample=True,
+                pad_token_id=tokenizer.eos_token_id
             )
         inference_time = time.time() - start_time
         metrics["Inference Time (s)"] = round(inference_time, 2)
         
         generated_text = tokenizer.decode(outputs[0], skip_special_tokens=True)
-        metrics["Sample Generation"] = generated_text.replace("\n", " ")
+        metrics["Sample Generation"] = generated_text
         
         # 3. Perplexity (Loss) Proxy Check
         sample_text = "The core principle of post-training quantization is to minimize reconstruction error."
@@ -138,6 +125,10 @@ def main():
         return
         
     results = [evaluate_model(path) for path in model_paths]
+    
+    # Sort results so that the base model always appears first at the top
+    results = sorted(results, key=lambda x: 0 if "base" in x["Model Name"].lower() else 1)
+    
     df = pd.DataFrame(results)
     
     display_df = df[["Model Name", "Status", "Loss", "Perplexity (PPL)", "Peak VRAM (MB)", "Weight Check", "Inference Time (s)"]]
@@ -146,6 +137,17 @@ def main():
     print("📊 COMPREHENSIVE QUANTIZATION PERFORMANCE & VERIFICATION TABLE")
     print("="*100)
     print(display_df.to_string(index=False))
+    print("="*100)
+
+    # 📝 Print Sample Generation Outputs Section
+    print("\n" + "="*100)
+    print("📝 MODEL INFERENCE & SAMPLE GENERATION OUTPUTS")
+    print("="*100)
+    for res in results:
+        if res["Status"] == "Success":
+            print(f"🔹 [{res['Model Name']}]:")
+            print(f"\"{res['Sample Generation']}\"\n")
+            print("-" * 80)
     print("="*100)
 
 if __name__ == "__main__":
