@@ -1,9 +1,21 @@
 import os
 from quantizer.awq_core import run_awq
 from quantizer.hqq_core import run_hqq
-# Later, you can import new methods here:
-# from quantizer.gptq_core import run_gptq
-# from quantizer.spqr_core import run_spqr
+from quantizer.gptq_core import run_gptq
+from quantizer.quarot_core import run_quarot
+from quantizer.spinquant_core import run_spinquant
+from quantizer.flatquant_core import run_flatquant
+from quantizer.common import check_output_directory, is_complete_simulation
+
+
+QUANTIZATION_METHODS = {
+    "AWQ": run_awq,
+    "HQQ": run_hqq,
+    "GPTQ": run_gptq,
+    "QuaRot": run_quarot,
+    "SpinQuant": run_spinquant,
+    "FlatQuant": run_flatquant,
+}
 
 def main():
     print("=== Starting Qwen Quantization Research Pipeline ===")
@@ -19,22 +31,9 @@ def main():
 
     # 2. Define all quantization tasks in a generic registry configuration
     quantization_pipelines = [
-        {
-            "name": "AWQ",
-            "output_path": os.path.join(model_dir, "Qwen3.5-0.8B-AWQ"),
-            "runner_fn": run_awq,
-        },
-        {
-            "name": "HQQ",
-            "output_path": os.path.join(model_dir, "Qwen3.5-0.8B-HQQ"),
-            "runner_fn": run_hqq,
-        },
-        # 👉 Easily scale up your research pipeline by adding new methods here:
-        # {
-        #     "name": "GPTQ",
-        #     "output_path": os.path.join(model_dir, "Qwen3.5-0.8B-GPTQ"),
-        #     "runner_fn": run_gptq,
-        # },
+        {"name": name, "output_path": os.path.join(model_dir, f"Qwen3.5-0.8B-{name}"),
+         "runner_fn": runner}
+        for name, runner in QUANTIZATION_METHODS.items()
     ]
 
     # 3. Iterate through registry, check existence, and execute missing ones
@@ -43,7 +42,11 @@ def main():
         out_path = pipeline["output_path"]
         runner_fn = pipeline["runner_fn"]
 
-        if not os.path.exists(out_path):
+        # HQQ keeps its legacy output format; the other runners publish metadata.
+        complete = (os.path.exists(out_path) if name == "HQQ"
+                    else is_complete_simulation(out_path, name))
+        if not complete:
+            check_output_directory(out_path)
             print(f"\n-> [{name}] model missing at '{out_path}'. Running quantization pipeline...")
             runner_fn(model_path=model_base, output_dir=out_path)
             print(f"✅ [{name}] artifacts ready at: {out_path}")
