@@ -16,6 +16,15 @@ from the original papers. They do not provide the papers' full activation/KV-cac
 quantization or accelerated kernels. See [quantizer details](quantizer/README.md)
 for algorithms, usage, and validation, and [quickstart](quickstart.md) for setup.
 
+### Independent KV cache quantization
+
+`kv_cache/` provides a packed 2/4-bit KIVI runtime cache, independent of weight
+quantization. Use it with an existing weight checkpoint to compose AWQ + KIVI or
+GPTQ + KIVI; the same boundary supports a future SmoothQuant runner. Qwen3.5
+hybrid linear-attention states remain native; only full-attention KV is compressed.
+See [KV cache usage and limitations](kv_cache/README.md). This is a portable
+reference implementation, not fused KIVI CUDA kernels or a speedup claim.
+
 ### Benchmark Evaluation Framework
 - **Core Functionality:** Load a quantized model checkpoint and a benchmark dataset from the Hugging Face Hub, then evaluate the model's performance using vLLM or an alternative inference framework.
 - **Benchmark Categories:** Mathematics, Coding, and General Knowledge (focusing on reasoning-intensive tasks).
