@@ -256,3 +256,6 @@ datasets/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Evaluator runs
+/output/
