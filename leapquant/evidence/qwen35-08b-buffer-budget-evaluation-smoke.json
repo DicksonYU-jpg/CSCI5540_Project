@@ -1,0 +1,840 @@
+{
+  "budget_variants": {
+    "selected_variant": {
+      "constrained": true,
+      "mode": "joint",
+      "scope": "buffer",
+      "limit_bytes": 4737024,
+      "reference_bits": 4,
+      "reference_window": 16,
+      "layers": {
+        "0": {
+          "bits": 6,
+          "window": 16
+        },
+        "1": {
+          "bits": 6,
+          "window": 16
+        },
+        "2": {
+          "bits": 6,
+          "window": 16
+        },
+        "4": {
+          "bits": 6,
+          "window": 16
+        },
+        "5": {
+          "bits": 6,
+          "window": 16
+        },
+        "6": {
+          "bits": 6,
+          "window": 16
+        },
+        "8": {
+          "bits": 6,
+          "window": 16
+        },
+        "9": {
+          "bits": 6,
+          "window": 16
+        },
+        "10": {
+          "bits": 6,
+          "window": 16
+        },
+        "12": {
+          "bits": 6,
+          "window": 16
+        },
+        "13": {
+          "bits": 6,
+          "window": 16
+        },
+        "14": {
+          "bits": 6,
+          "window": 16
+        },
+        "16": {
+          "bits": 6,
+          "window": 16
+        },
+        "17": {
+          "bits": 6,
+          "window": 16
+        },
+        "18": {
+          "bits": 6,
+          "window": 16
+        },
+        "20": {
+          "bits": 6,
+          "window": 16
+        },
+        "21": {
+          "bits": 6,
+          "window": 16
+        },
+        "22": {
+          "bits": 6,
+          "window": 16
+        }
+      },
+      "used_bytes": 4737024,
+      "remaining_bytes": 0,
+      "used_over_limit": 1.0,
+      "costs": {
+        "state": 9160704,
+        "buffer": 4737024
+      },
+      "error_proxy_sum": 0.00022074172819736335,
+      "layer_weights": {
+        "0": 1.0,
+        "1": 1.0,
+        "2": 1.0,
+        "4": 1.0,
+        "5": 1.0,
+        "6": 1.0,
+        "8": 1.0,
+        "9": 1.0,
+        "10": 1.0,
+        "12": 1.0,
+        "13": 1.0,
+        "14": 1.0,
+        "16": 1.0,
+        "17": 1.0,
+        "18": 1.0,
+        "20": 1.0,
+        "21": 1.0,
+        "22": 1.0
+      },
+      "error_proxy": "sum of independently measured per-layer output-relative-MSE values; not end-to-end accuracy"
+    }
+  },
+  "metadata": {
+    "model": "Qwen/Qwen3.5-0.8B-Base",
+    "model_revision": "dc7cdfe2ee4154fa7e30f5b51ca41bfa40174e68",
+    "requested_revision": "dc7cdfe2ee4154fa7e30f5b51ca41bfa40174e68",
+    "tokens": 68,
+    "tokens_scope": "first_ready_example",
+    "corpus_selected_examples": 1,
+    "corpus_ready_examples": 1,
+    "corpus_total_actual_input_tokens_scope": "encoded selected prompts including skipped; not a forwarded-token count",
+    "corpus_total_actual_input_tokens": 68,
+    "token_ids_sha256": "4400c940433692c0715912e77d288e2524b5d5637db870c3494bee842c5f4a64",
+    "seed": 0,
+    "data_seed": 1,
+    "torch": "2.15.0",
+    "transformers": "5.24.1",
+    "python": "3.12.14",
+    "device": "cpu",
+    "dtype": "float32",
+    "threads": 4,
+    "scope": "numerical reference, int8 containers for 4/6/8-bit codes, no speedup claim"
+  },
+  "corpus": {
+    "mode": "benchmark",
+    "benchmark": "tinyMMLU",
+    "dataset": "tinyBenchmarks/tinyMMLU",
+    "dataset_revision": "cd6a8ee9e1e6f3f18f683535f6c096c386a85da3",
+    "split": "test",
+    "role": "evaluation",
+    "source_file": "all/test-00000-of-00001.parquet",
+    "file_sha256": "256f81ffdd6e64699df096c02afafba33626bfca08baed484c275e351993f317",
+    "available_examples": 100,
+    "requested_examples": 1,
+    "offset": 7,
+    "selected_examples": 1,
+    "selection": "contiguous source rows offset=7, limit=1",
+    "protocol": "raw zero-shot question/choices + Answer:, no gold or input_formatted demonstrations",
+    "official_fewshot_protocol": false,
+    "items": [
+      {
+        "id": "tinyMMLU:test:7",
+        "question_sha256": "ccb41a64dd300deb6d128878edd31cc88fb4d8d21e2370e1c4f1e010e2fe8779",
+        "question_prefix_sha256": "ccb41a64dd300deb6d128878edd31cc88fb4d8d21e2370e1c4f1e010e2fe8779",
+        "prompt_sha256": "f94316aee492b3247e7b216b101e34abe5745773a1f1e1ddb5128e816103a47c"
+      }
+    ],
+    "question_set_sha256": "c6ea5783b605b5e2b6bca95aa08187db4de9a864be8ac7b14541c3b85d2876e4"
+  },
+  "items": [
+    {
+      "id": "tinyMMLU:test:7",
+      "source_index": 7,
+      "split": "test",
+      "question_sha256": "ccb41a64dd300deb6d128878edd31cc88fb4d8d21e2370e1c4f1e010e2fe8779",
+      "question_prefix_sha256": "ccb41a64dd300deb6d128878edd31cc88fb4d8d21e2370e1c4f1e010e2fe8779",
+      "prompt_sha256": "f94316aee492b3247e7b216b101e34abe5745773a1f1e1ddb5128e816103a47c",
+      "tokens": 68,
+      "original_tokens": 68,
+      "token_ids_sha256": "4400c940433692c0715912e77d288e2524b5d5637db870c3494bee842c5f4a64",
+      "truncated": false,
+      "status": "ready",
+      "max_tokens": 128
+    }
+  ],
+  "policy": {
+    "budget": {
+      "constrained": true,
+      "mode": "joint",
+      "scope": "buffer",
+      "limit_bytes": 4737024,
+      "reference_bits": 4,
+      "reference_window": 16,
+      "layers": {
+        "0": {
+          "bits": 6,
+          "window": 16
+        },
+        "1": {
+          "bits": 6,
+          "window": 16
+        },
+        "2": {
+          "bits": 6,
+          "window": 16
+        },
+        "4": {
+          "bits": 6,
+          "window": 16
+        },
+        "5": {
+          "bits": 6,
+          "window": 16
+        },
+        "6": {
+          "bits": 6,
+          "window": 16
+        },
+        "8": {
+          "bits": 6,
+          "window": 16
+        },
+        "9": {
+          "bits": 6,
+          "window": 16
+        },
+        "10": {
+          "bits": 6,
+          "window": 16
+        },
+        "12": {
+          "bits": 6,
+          "window": 16
+        },
+        "13": {
+          "bits": 6,
+          "window": 16
+        },
+        "14": {
+          "bits": 6,
+          "window": 16
+        },
+        "16": {
+          "bits": 6,
+          "window": 16
+        },
+        "17": {
+          "bits": 6,
+          "window": 16
+        },
+        "18": {
+          "bits": 6,
+          "window": 16
+        },
+        "20": {
+          "bits": 6,
+          "window": 16
+        },
+        "21": {
+          "bits": 6,
+          "window": 16
+        },
+        "22": {
+          "bits": 6,
+          "window": 16
+        }
+      },
+      "used_bytes": 4737024,
+      "remaining_bytes": 0,
+      "used_over_limit": 1.0,
+      "costs": {
+        "state": 9160704,
+        "buffer": 4737024
+      },
+      "error_proxy_sum": 0.00022074172819736335,
+      "layer_weights": {
+        "0": 1.0,
+        "1": 1.0,
+        "2": 1.0,
+        "4": 1.0,
+        "5": 1.0,
+        "6": 1.0,
+        "8": 1.0,
+        "9": 1.0,
+        "10": 1.0,
+        "12": 1.0,
+        "13": 1.0,
+        "14": 1.0,
+        "16": 1.0,
+        "17": 1.0,
+        "18": 1.0,
+        "20": 1.0,
+        "21": 1.0,
+        "22": 1.0
+      },
+      "error_proxy": "sum of independently measured per-layer output-relative-MSE values; not end-to-end accuracy"
+    },
+    "overlap_check": {
+      "checked": true,
+      "exact_question_overlap": 0,
+      "prefix_question_overlap": 0,
+      "prefix_match_ids": [],
+      "prefix_warning": "Shared first-128-character templates are not proof of question leakage",
+      "normalization": "whitespace collapse + casefold; first 128 normalized characters for prefix check"
+    },
+    "mode": "offline-fixed-per-layer",
+    "profile_path": "/tmp/leapquant-buffer-budget-policy.json",
+    "dynamic_window": true,
+    "mixed_precision": true,
+    "calibration_input_reused": false,
+    "effective_layers": {
+      "0": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "1": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "2": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "4": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "5": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "6": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "8": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "9": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "10": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "12": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "13": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "14": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "16": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "17": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "18": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "20": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "21": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "22": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      }
+    }
+  },
+  "effective_variants": {
+    "native_fp32": null,
+    "selected_variant": {
+      "0": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "1": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "2": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "4": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "5": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "6": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "8": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "9": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "10": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "12": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "13": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "14": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "16": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "17": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "18": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "20": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "21": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "22": {
+        "bits": 6,
+        "window": 16,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      }
+    }
+  },
+  "scoring_protocol": "MMLU raw zero-shot prompt, leading-space A-D continuation summed loglikelihood; complete prompts only",
+  "accuracy_supported": true,
+  "summary": {
+    "native_fp32": {
+      "planned": 1,
+      "completed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "accuracy_scored": 0.0,
+      "accuracy_correct_over_planned": 0.0,
+      "scored_answers": 1,
+      "correct_answers": 0,
+      "token_weighted_mean_kl": 0.0,
+      "token_weighted_nll": 1.6450324058532715,
+      "state_storage": {
+        "native_fp32_recurrent_payload_bytes": 18874368,
+        "scope": "end-of-example recurrent-state + pending update buffer snapshots only; excludes native caches, weights, temporary allocations and GPU peaks",
+        "samples": 1,
+        "actual": {
+          "mean_bytes": 18874368.0,
+          "min_bytes": 18874368,
+          "max_bytes": 18874368,
+          "native_payload_over_mean": 1.0
+        },
+        "logical_packed": {
+          "mean_bytes": 18874368.0,
+          "min_bytes": 18874368,
+          "max_bytes": 18874368,
+          "native_payload_over_mean": 1.0
+        }
+      }
+    },
+    "selected_variant": {
+      "planned": 1,
+      "completed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "accuracy_scored": 0.0,
+      "accuracy_correct_over_planned": 0.0,
+      "scored_answers": 1,
+      "correct_answers": 0,
+      "token_weighted_mean_kl": 5.083039286546409e-05,
+      "token_weighted_nll": 1.6450482606887817,
+      "state_storage": {
+        "native_fp32_recurrent_payload_bytes": 18874368,
+        "scope": "end-of-example recurrent-state + pending update buffer snapshots only; excludes native caches, weights, temporary allocations and GPU peaks",
+        "samples": 1,
+        "actual": {
+          "mean_bytes": 6787584.0,
+          "min_bytes": 6787584,
+          "max_bytes": 6787584,
+          "native_payload_over_mean": 2.7807196198234894
+        },
+        "logical_packed": {
+          "mean_bytes": 5607936.0,
+          "min_bytes": 5607936,
+          "max_bytes": 5607936,
+          "native_payload_over_mean": 3.3656532456861132
+        }
+      }
+    }
+  },
+  "reliability": "A limited subset is a pilot, not an estimate for the complete benchmark; failures/skips remain visible",
+  "raw_report_sha256": "56eb094cca7e23dec1bdba100b0a3bec9fe28457d992869292d8b40e4286cfbb",
+  "item_results": [
+    {
+      "id": "tinyMMLU:test:7",
+      "variants": {
+        "native_fp32": {
+          "status": "ok",
+          "tokens": 68,
+          "choice_loglikelihoods": [
+            -1.2028671503067017,
+            -1.2622028589248657,
+            -1.449668526649475,
+            -1.7437626123428345
+          ],
+          "prediction": 0,
+          "gold": 1,
+          "correct": false
+        },
+        "selected_variant": {
+          "status": "ok",
+          "tokens": 68,
+          "choice_loglikelihoods": [
+            -1.2104523181915283,
+            -1.2547504901885986,
+            -1.4527256488800049,
+            -1.732926607131958
+          ],
+          "prediction": 0,
+          "gold": 1,
+          "correct": false
+        }
+      }
+    }
+  ]
+}

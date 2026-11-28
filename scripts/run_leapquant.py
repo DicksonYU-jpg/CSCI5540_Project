@@ -14,6 +14,12 @@ def main():
     add_arguments(parser)
     args = parser.parse_args()
     model, ids = load(args)
+    if args.cases:
+        from leapquant.evaluation import evaluate_cases
+        report=evaluate_cases(args,model,args.cases,all_variants=False)
+        save(args.output,report)
+        print(args.output);print(report['summary'])
+        return
     config = config_from(args)
     resolved,policy,_ = prepare_policy(args,model,ids,config)
     baseline, _, _, baseline_time = run(model, ids)

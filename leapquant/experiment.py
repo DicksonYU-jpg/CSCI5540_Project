@@ -27,9 +27,13 @@ def add_arguments(parser):
     parser.add_argument('--model', default='Qwen/Qwen3.5-0.8B-Base')
     parser.add_argument('--revision', default='main')
     parser.add_argument('--device', default='cpu')
-    parser.add_argument('--text', default=('A computer stores information in memory and updates it when new evidence arrives. ' * 24))
+    parser.add_argument('--text', help='Explicit mechanics input; overrides benchmark data')
+    parser.add_argument('--benchmark', choices=['tinyMMLU','tinyGSM8k'],default='tinyMMLU')
+    parser.add_argument('--dataset-root',help='Prepared parquet directory from prepare_leapquant_benchmarks.py')
+    parser.add_argument('--examples',type=int,default=8)
+    parser.add_argument('--offset',type=int,default=0)
     parser.add_argument('--tokens-file', help='JSON array of token IDs; avoids tokenizer differences')
-    parser.add_argument('--max-tokens', type=int, default=64)
+    parser.add_argument('--max-tokens', type=int, default=512)
     parser.add_argument('--seed', type=int, default=0)
     parser.add_argument('--data-seed', type=int, default=1, help='Tiny-model input RNG only; model seed stays fixed')
     parser.add_argument('--threads', type=int, default=4)
@@ -49,11 +53,15 @@ def add_arguments(parser):
     parser.add_argument('--output', default='output/leapquant/result.json')
 
 
-def load(args):
+def load(args,role="evaluation"):
     if (args.dynamic_window or args.mixed_precision) and not args.layer_policy:
         raise ValueError('--dynamic-window/--mixed-precision require --layer-policy; run scripts/calibrate_leapquant.py first')
     if args.layer_policy and (args.online_window or args.online_precision):
         raise ValueError('Offline layer policies and online switches are separate experiments')
+    if args.text and args.tokens_file:
+        raise ValueError('Choose --text OR --tokens-file')
+    args.corpus=None
+    args.cases=None
     if args.max_tokens < 2 or args.threads < 1:
         raise ValueError('max-tokens >= 2 and threads >= 1 required')
     torch.set_num_threads(args.threads)
@@ -76,15 +84,22 @@ def load(args):
             args.resolved_revision = 'local-config-sha256:' + hashlib.sha256(Path(configuration_path).read_bytes()).hexdigest()
         model = AutoModelForCausalLM.from_pretrained(args.model, revision=checkpoint_revision,
                     dtype=torch.float32, attn_implementation='eager').to(args.device).eval()
+        tokenizer = AutoTokenizer.from_pretrained(args.model, revision=checkpoint_revision)
+        args.tokenizer=tokenizer
         if args.tokens_file:
             values = json.loads(Path(args.tokens_file).read_text())
             vocabulary = model.config.get_text_config().vocab_size
             if not isinstance(values,list) or not all(type(x) is int and 0 <= x < vocabulary for x in values):
                 raise ValueError('tokens-file must contain a JSON array of integer IDs within vocabulary')
             ids = torch.tensor([values[:args.max_tokens]], dtype=torch.long, device=args.device)
-        else:
-            tokenizer = AutoTokenizer.from_pretrained(args.model, revision=checkpoint_revision)
+        elif args.text is not None:
             ids = tokenizer(args.text, return_tensors='pt').input_ids[:, :args.max_tokens].to(args.device)
+        else:
+            from .benchmarks import load_rows,encode_cases
+            examples,args.corpus=load_rows(args.benchmark,role,args.dataset_root,args.examples,args.offset)
+            args.cases=encode_cases(examples,tokenizer,args.max_tokens,args.device,role)
+            ready=[c for c in args.cases if c['provenance']['status']=='ready']
+            ids=(ready[0] if ready else args.cases[0])['ids']
     if ids.shape[1] < 2:
         raise ValueError('Need at least two tokens')
     return model, ids
@@ -100,7 +115,12 @@ def config_from(args, **overrides):
 def metadata(args, model, ids):
     return dict(model=args.model if not args.tiny else 'random-tiny-qwen3.5',
                 model_revision=getattr(args,'resolved_revision',None), requested_revision=args.revision,
-                tokens=ids.shape[1], token_ids_sha256=hashlib.sha256(ids.cpu().numpy().tobytes()).hexdigest(),
+                tokens=ids.shape[1], tokens_scope=('first_ready_example' if any(c['provenance']['status']=='ready' for c in args.cases) else 'first_selected_example_all_skipped') if getattr(args,'cases',None) else 'single_sequence',
+                corpus_selected_examples=len(args.cases) if getattr(args,'cases',None) else None,
+                corpus_ready_examples=sum(c['provenance']['status']=='ready' for c in args.cases) if getattr(args,'cases',None) else None,
+                corpus_total_actual_input_tokens_scope='encoded selected prompts including skipped; not a forwarded-token count' if getattr(args,'cases',None) else None,
+                corpus_total_actual_input_tokens=sum(c['ids'].shape[1] for c in args.cases) if getattr(args,'cases',None) else None,
+                token_ids_sha256=hashlib.sha256(ids.cpu().numpy().tobytes()).hexdigest(),
                 seed=args.seed, data_seed=args.data_seed, torch=torch.__version__, transformers=transformers.__version__,
                 python=platform.python_version(), device=args.device, dtype='float32', threads=args.threads,
                 scope='numerical reference, int8 containers for 4/6/8-bit codes, no speedup claim')
