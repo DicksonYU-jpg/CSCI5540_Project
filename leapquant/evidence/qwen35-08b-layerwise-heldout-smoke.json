@@ -1,0 +1,1444 @@
+{
+  "metadata": {
+    "model": "Qwen/Qwen3.5-0.8B-Base",
+    "model_revision": "dc7cdfe2ee4154fa7e30f5b51ca41bfa40174e68",
+    "requested_revision": "dc7cdfe2ee4154fa7e30f5b51ca41bfa40174e68",
+    "tokens": 24,
+    "token_ids_sha256": "7d93088517f2ed38b75a48393ed723b75d034ba5597db020d72b2d92085f73e2",
+    "seed": 0,
+    "data_seed": 1,
+    "torch": "2.15.0",
+    "transformers": "5.24.1",
+    "python": "3.12.14",
+    "device": "cpu",
+    "dtype": "float32",
+    "threads": 4,
+    "scope": "numerical reference, int8 containers for 4/6/8-bit codes, no speedup claim"
+  },
+  "policy": {
+    "mode": "offline-fixed-per-layer",
+    "profile_path": "/tmp/leapquant-fixed-real-policy.json",
+    "dynamic_window": false,
+    "mixed_precision": false,
+    "calibration_input_reused": false,
+    "effective_layers": {
+      "0": {
+        "bits": 4,
+        "window": 8,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "1": {
+        "bits": 4,
+        "window": 8,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "2": {
+        "bits": 4,
+        "window": 8,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "4": {
+        "bits": 4,
+        "window": 8,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "5": {
+        "bits": 4,
+        "window": 8,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "6": {
+        "bits": 4,
+        "window": 8,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "8": {
+        "bits": 4,
+        "window": 8,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "9": {
+        "bits": 4,
+        "window": 8,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "10": {
+        "bits": 4,
+        "window": 8,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "12": {
+        "bits": 4,
+        "window": 8,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "13": {
+        "bits": 4,
+        "window": 8,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "14": {
+        "bits": 4,
+        "window": 8,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "16": {
+        "bits": 4,
+        "window": 8,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "17": {
+        "bits": 4,
+        "window": 8,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "18": {
+        "bits": 4,
+        "window": 8,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "20": {
+        "bits": 4,
+        "window": 8,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "21": {
+        "bits": 4,
+        "window": 8,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "22": {
+        "bits": 4,
+        "window": 8,
+        "online_window": false,
+        "online_precision": false,
+        "min_window": 4,
+        "max_window": 64,
+        "target_relative_mse": 0.001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      }
+    }
+  },
+  "raw_report_sha256": "987641278fad73b082813a0d4c43cdeecb4f78f867bd63b27ebd23b23faf8a21",
+  "unquantized_adapter_metrics": {
+    "mean_kl": 1.7750412695249906e-08,
+    "max_kl": 2.0917357801408798e-07,
+    "top1_agreement": 1.0,
+    "teacher_forced_nll": 3.0637078285217285
+  },
+  "variants": {
+    "layer_windows=False,layer_bits=False": {
+      "metrics": {
+        "mean_kl": 0.0005908612511120737,
+        "max_kl": 0.00171490921638906,
+        "top1_agreement": 1.0,
+        "teacher_forced_nll": 3.0612003803253174
+      },
+      "layers": {
+        "0": {
+          "effective_config": {
+            "bits": 4,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "1": {
+          "effective_config": {
+            "bits": 4,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "2": {
+          "effective_config": {
+            "bits": 4,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "4": {
+          "effective_config": {
+            "bits": 4,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "5": {
+          "effective_config": {
+            "bits": 4,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "6": {
+          "effective_config": {
+            "bits": 4,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "8": {
+          "effective_config": {
+            "bits": 4,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "9": {
+          "effective_config": {
+            "bits": 4,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "10": {
+          "effective_config": {
+            "bits": 4,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "12": {
+          "effective_config": {
+            "bits": 4,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "13": {
+          "effective_config": {
+            "bits": 4,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "14": {
+          "effective_config": {
+            "bits": 4,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "16": {
+          "effective_config": {
+            "bits": 4,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "17": {
+          "effective_config": {
+            "bits": 4,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "18": {
+          "effective_config": {
+            "bits": 4,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "20": {
+          "effective_config": {
+            "bits": 4,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "21": {
+          "effective_config": {
+            "bits": 4,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "22": {
+          "effective_config": {
+            "bits": 4,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        }
+      }
+    },
+    "layer_windows=False,layer_bits=True": {
+      "metrics": {
+        "mean_kl": 0.00015536583669018,
+        "max_kl": 0.0005424534901976585,
+        "top1_agreement": 1.0,
+        "teacher_forced_nll": 3.056828260421753
+      },
+      "layers": {
+        "0": {
+          "effective_config": {
+            "bits": 4,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "1": {
+          "effective_config": {
+            "bits": 6,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "2": {
+          "effective_config": {
+            "bits": 6,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "4": {
+          "effective_config": {
+            "bits": 6,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "5": {
+          "effective_config": {
+            "bits": 4,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "6": {
+          "effective_config": {
+            "bits": 6,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "8": {
+          "effective_config": {
+            "bits": 6,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "9": {
+          "effective_config": {
+            "bits": 6,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "10": {
+          "effective_config": {
+            "bits": 6,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "12": {
+          "effective_config": {
+            "bits": 6,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "13": {
+          "effective_config": {
+            "bits": 6,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "14": {
+          "effective_config": {
+            "bits": 6,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "16": {
+          "effective_config": {
+            "bits": 4,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "17": {
+          "effective_config": {
+            "bits": 4,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "18": {
+          "effective_config": {
+            "bits": 6,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "20": {
+          "effective_config": {
+            "bits": 4,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "21": {
+          "effective_config": {
+            "bits": 4,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        },
+        "22": {
+          "effective_config": {
+            "bits": 4,
+            "window": 8,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 3,
+          "constant_event_settings_verified": true
+        }
+      }
+    },
+    "layer_windows=True,layer_bits=False": {
+      "metrics": {
+        "mean_kl": 0.0007654305081814528,
+        "max_kl": 0.0026300912722945213,
+        "top1_agreement": 1.0,
+        "teacher_forced_nll": 3.0648040771484375
+      },
+      "layers": {
+        "0": {
+          "effective_config": {
+            "bits": 4,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "1": {
+          "effective_config": {
+            "bits": 4,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "2": {
+          "effective_config": {
+            "bits": 4,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "4": {
+          "effective_config": {
+            "bits": 4,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "5": {
+          "effective_config": {
+            "bits": 4,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "6": {
+          "effective_config": {
+            "bits": 4,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "8": {
+          "effective_config": {
+            "bits": 4,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "9": {
+          "effective_config": {
+            "bits": 4,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "10": {
+          "effective_config": {
+            "bits": 4,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "12": {
+          "effective_config": {
+            "bits": 4,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "13": {
+          "effective_config": {
+            "bits": 4,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "14": {
+          "effective_config": {
+            "bits": 4,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "16": {
+          "effective_config": {
+            "bits": 4,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "17": {
+          "effective_config": {
+            "bits": 4,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "18": {
+          "effective_config": {
+            "bits": 4,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "20": {
+          "effective_config": {
+            "bits": 4,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "21": {
+          "effective_config": {
+            "bits": 4,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "22": {
+          "effective_config": {
+            "bits": 4,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        }
+      }
+    },
+    "layer_windows=True,layer_bits=True": {
+      "metrics": {
+        "mean_kl": 0.0003016315458808094,
+        "max_kl": 0.0017461031675338745,
+        "top1_agreement": 1.0,
+        "teacher_forced_nll": 3.0662131309509277
+      },
+      "layers": {
+        "0": {
+          "effective_config": {
+            "bits": 4,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "1": {
+          "effective_config": {
+            "bits": 6,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "2": {
+          "effective_config": {
+            "bits": 6,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "4": {
+          "effective_config": {
+            "bits": 6,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "5": {
+          "effective_config": {
+            "bits": 4,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "6": {
+          "effective_config": {
+            "bits": 6,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "8": {
+          "effective_config": {
+            "bits": 6,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "9": {
+          "effective_config": {
+            "bits": 6,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "10": {
+          "effective_config": {
+            "bits": 6,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "12": {
+          "effective_config": {
+            "bits": 6,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "13": {
+          "effective_config": {
+            "bits": 6,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "14": {
+          "effective_config": {
+            "bits": 6,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "16": {
+          "effective_config": {
+            "bits": 4,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "17": {
+          "effective_config": {
+            "bits": 4,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "18": {
+          "effective_config": {
+            "bits": 6,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "20": {
+          "effective_config": {
+            "bits": 4,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "21": {
+          "effective_config": {
+            "bits": 4,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        },
+        "22": {
+          "effective_config": {
+            "bits": 4,
+            "window": 4,
+            "online_window": false,
+            "online_precision": false,
+            "min_window": 4,
+            "max_window": 64,
+            "target_relative_mse": 0.001,
+            "min_signal_to_noise": 10.0,
+            "compensators": 2,
+            "quantize": true
+          },
+          "completed_boundaries": 6,
+          "constant_event_settings_verified": true
+        }
+      }
+    }
+  }
+}

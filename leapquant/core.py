@@ -8,8 +8,8 @@ import torch
 class LeapConfig:
     bits: int = 4
     window: int = 16
-    dynamic_window: bool = False
-    mixed_precision: bool = False
+    online_window: bool = False
+    online_precision: bool = False
     min_window: int = 4
     max_window: int = 64
     target_relative_mse: float = 1e-3
@@ -122,7 +122,7 @@ class WindowState:
         selected = None
         error = 0.0
         if self.config.quantize:
-            candidates = [b for b in (4, 6, 8) if b >= self.config.bits] if self.config.mixed_precision else [self.config.bits]
+            candidates = [b for b in (4, 6, 8) if b >= self.config.bits] if self.config.online_precision else [self.config.bits]
             for bits in candidates:
                 selected = compress(state, bits, self.config.compensators)
                 error = relative_mse(selected.restore(), state)
@@ -139,7 +139,7 @@ class WindowState:
         completed_window = len(self.updates)
         next_window = self.window
         snr = signal_energy / max(noise_energy, 1e-30)
-        if self.config.dynamic_window:
+        if self.config.online_window:
             # Conservative local heuristic, not a theoretical accuracy guarantee.
             if snr < self.config.min_signal_to_noise:
                 next_window = min(self.config.max_window, self.window * 2)

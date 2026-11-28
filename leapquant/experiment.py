@@ -14,10 +14,10 @@ from .qwen import LeapQuantAdapter
 def tiny_model():
     from transformers import Qwen3_5TextConfig, Qwen3_5ForCausalLM
     config = Qwen3_5TextConfig(vocab_size=97, hidden_size=32, intermediate_size=48,
-        num_hidden_layers=2, num_attention_heads=2, num_key_value_heads=1, head_dim=16,
+        num_hidden_layers=3, num_attention_heads=2, num_key_value_heads=1, head_dim=16,
         linear_num_key_heads=2, linear_num_value_heads=2, linear_key_head_dim=8,
         linear_value_head_dim=8, linear_conv_kernel_dim=4,
-        layer_types=['linear_attention', 'full_attention'],
+        layer_types=['linear_attention', 'linear_attention', 'full_attention'],
         rope_parameters={'rope_type':'default', 'rope_theta':10000., 'partial_rotary_factor':1., 'mrope_section':[2, 1, 1]})
     config._attn_implementation = 'eager'
     return Qwen3_5ForCausalLM(config).eval()
@@ -31,12 +31,16 @@ def add_arguments(parser):
     parser.add_argument('--tokens-file', help='JSON array of token IDs; avoids tokenizer differences')
     parser.add_argument('--max-tokens', type=int, default=64)
     parser.add_argument('--seed', type=int, default=0)
+    parser.add_argument('--data-seed', type=int, default=1, help='Tiny-model input RNG only; model seed stays fixed')
     parser.add_argument('--threads', type=int, default=4)
     parser.add_argument('--tiny', action='store_true', help='Random tiny hybrid model; mechanics only, not quality evidence')
     parser.add_argument('--bits', type=int, choices=[4,6,8], default=4)
     parser.add_argument('--window', type=int, default=16)
-    parser.add_argument('--dynamic-window', action='store_true')
-    parser.add_argument('--mixed-precision', action='store_true')
+    parser.add_argument('--dynamic-window', action='store_true', help='Use OFFLINE profile windows, fixed per layer')
+    parser.add_argument('--mixed-precision', action='store_true', help='Use OFFLINE profile bits, fixed per layer')
+    parser.add_argument('--layer-policy', help='Offline calibration profile JSON')
+    parser.add_argument('--online-window', action='store_true', help='Separate experiment: change windows during decode')
+    parser.add_argument('--online-precision', action='store_true', help='Separate experiment: change bits during decode')
     parser.add_argument('--min-window', type=int, default=4)
     parser.add_argument('--max-window', type=int, default=64)
     parser.add_argument('--target-relative-mse', type=float, default=1e-3)
@@ -46,18 +50,31 @@ def add_arguments(parser):
 
 
 def load(args):
+    if (args.dynamic_window or args.mixed_precision) and not args.layer_policy:
+        raise ValueError('--dynamic-window/--mixed-precision require --layer-policy; run scripts/calibrate_leapquant.py first')
+    if args.layer_policy and (args.online_window or args.online_precision):
+        raise ValueError('Offline layer policies and online switches are separate experiments')
     if args.max_tokens < 2 or args.threads < 1:
         raise ValueError('max-tokens >= 2 and threads >= 1 required')
     torch.set_num_threads(args.threads)
     torch.manual_seed(args.seed)
     if args.tiny:
         model = tiny_model().to(args.device)
-        ids = torch.randint(0, model.config.vocab_size, (1,args.max_tokens), device=args.device)
+        args.resolved_revision = f'seed:{args.seed}'
+        generator = torch.Generator().manual_seed(args.data_seed)
+        ids = torch.randint(0, model.config.vocab_size, (1,args.max_tokens), generator=generator).to(args.device)
         if args.tokens_file:
             raise ValueError('--tokens-file cannot be combined with --tiny')
     else:
         from transformers import AutoModelForCausalLM, AutoTokenizer
-        model = AutoModelForCausalLM.from_pretrained(args.model, revision=args.revision,
+        from transformers.utils.hub import cached_file, extract_commit_hash
+        configuration_path = cached_file(args.model, 'config.json', revision=args.revision)
+        args.resolved_revision = extract_commit_hash(configuration_path,None)
+        checkpoint_revision = args.resolved_revision or args.revision
+        if args.resolved_revision is None:
+            # Local weights have no Hub revision. Explicitly weaker provenance.
+            args.resolved_revision = 'local-config-sha256:' + hashlib.sha256(Path(configuration_path).read_bytes()).hexdigest()
+        model = AutoModelForCausalLM.from_pretrained(args.model, revision=checkpoint_revision,
                     dtype=torch.float32, attn_implementation='eager').to(args.device).eval()
         if args.tokens_file:
             values = json.loads(Path(args.tokens_file).read_text())
@@ -66,7 +83,7 @@ def load(args):
                 raise ValueError('tokens-file must contain a JSON array of integer IDs within vocabulary')
             ids = torch.tensor([values[:args.max_tokens]], dtype=torch.long, device=args.device)
         else:
-            tokenizer = AutoTokenizer.from_pretrained(args.model, revision=args.revision)
+            tokenizer = AutoTokenizer.from_pretrained(args.model, revision=checkpoint_revision)
             ids = tokenizer(args.text, return_tensors='pt').input_ids[:, :args.max_tokens].to(args.device)
     if ids.shape[1] < 2:
         raise ValueError('Need at least two tokens')
@@ -82,9 +99,9 @@ def config_from(args, **overrides):
 
 def metadata(args, model, ids):
     return dict(model=args.model if not args.tiny else 'random-tiny-qwen3.5',
-                model_revision=getattr(model.config, '_commit_hash', None), requested_revision=args.revision,
+                model_revision=getattr(args,'resolved_revision',None), requested_revision=args.revision,
                 tokens=ids.shape[1], token_ids_sha256=hashlib.sha256(ids.cpu().numpy().tobytes()).hexdigest(),
-                seed=args.seed, torch=torch.__version__, transformers=transformers.__version__,
+                seed=args.seed, data_seed=args.data_seed, torch=torch.__version__, transformers=transformers.__version__,
                 python=platform.python_version(), device=args.device, dtype='float32', threads=args.threads,
                 scope='numerical reference, int8 containers for 4/6/8-bit codes, no speedup claim')
 
@@ -104,7 +121,7 @@ def run(model, ids, config=None, capture=False):
             result = model(input_ids=ids[:,t:t+1], cache=cache, use_cache=True)
             cache = result.past_key_values
             logits.append(result.logits[0,-1].float().cpu())
-        info = {str(i):dict(events=s.events, pending_updates=len(s.updates), **s.storage())
+        info = {str(i):dict(effective_config=asdict(s.config), events=s.events, pending_updates=len(s.updates), **s.storage())
                 for i,s in adapter.states.items()}
         return torch.stack(logits), info, adapter.traces, time.perf_counter()-start
 
