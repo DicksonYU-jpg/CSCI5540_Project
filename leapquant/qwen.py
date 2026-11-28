@@ -9,7 +9,7 @@ Single stream, batch=1, text-only, token-at-a-time eager inference only.
 import types
 import torch
 import torch.nn.functional as F
-from .core import WindowState
+from .core import LeapConfig, WindowState
 
 
 class LeapQuantAdapter:
@@ -20,12 +20,18 @@ class LeapQuantAdapter:
 
     def __enter__(self):
         from transformers.models.qwen3_5.modeling_qwen3_5 import Qwen3_5GatedDeltaNet
-        for module in self.model.modules():
-            if isinstance(module, Qwen3_5GatedDeltaNet):
-                self.originals.append((module, module.forward))
-                module.forward = types.MethodType(self._make_forward(), module)
-        if not self.originals:
+        modules=[m for m in self.model.modules() if isinstance(m,Qwen3_5GatedDeltaNet)]
+        if not modules:
             raise ValueError('No supported Qwen3.5 GatedDeltaNet layers found')
+        if isinstance(self.config,dict):
+            expected={m.layer_idx for m in modules}
+            if set(self.config)!=expected or not all(isinstance(c,LeapConfig) for c in self.config.values()):
+                raise ValueError('Per-layer config must map exactly all integer linear layer IDs to LeapConfig values')
+        elif not isinstance(self.config,LeapConfig):
+            raise ValueError('Expected LeapConfig or a complete per-layer config mapping')
+        for module in modules:
+            self.originals.append((module,module.forward))
+            module.forward=types.MethodType(self._make_forward(),module)
         return self
 
     def __exit__(self, *args):
@@ -73,7 +79,7 @@ class LeapQuantAdapter:
             g = (-module.A_log.float().exp() * F.softplus(module.in_proj_a(hidden_states).float() + module.dt_bias))[:, 0]
             state = owner.states.get(idx)
             if state is None:
-                state = owner.states[idx] = WindowState(owner.config, idx)
+                state = owner.states[idx] = WindowState(owner.config[idx] if isinstance(owner.config, dict) else owner.config, idx)
             if owner.capture:
                 owner.traces.setdefault(idx, []).append(tuple(x.detach().cpu().clone() for x in (q, k, v, g, beta)))
             out = state.step(q, k, v, g, beta).to(hidden_states.dtype)

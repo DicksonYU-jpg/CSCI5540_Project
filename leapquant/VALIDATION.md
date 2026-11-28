@@ -1,5 +1,13 @@
 # Validation — 2026-11-28
 
+This file records the **historical online-controller implementation** before the
+fixed-per-layer correction. In the commands/results below, old `dynamic-window`
+and `mixed-precision` names meant what are now `--online-window` and
+`--online-precision`. The numbers are preserved as historical evidence, **not**
+comparisons of the current offline fixed-per-layer policies. Use commit `138277b` to reproduce the historical four-way diagnostic command.
+Current online flags run explicitly selected online experiments. See
+[fixed-policy validation](VALIDATION_LAYERWISE.md) for the corrected method.
+
 This validates implementation mechanics, not benchmark accuracy recovery.
 
 ## Automated checks

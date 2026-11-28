@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import torch
+from leapquant.policy import prepare_policy
 from leapquant.core import WindowState, compress, relative_mse
 from leapquant.experiment import add_arguments, load, config_from, metadata, run, logits_metrics, save
 
@@ -44,7 +45,7 @@ def frozen_grid_delta(base, updated, bits, rank):
 
 @torch.inference_mode()
 def layer_probe(trace, args, layer_idx=0):
-    config = config_from(args, quantize=False, dynamic_window=False, mixed_precision=False)
+    config = config_from(args, quantize=False, online_window=False, online_precision=False)
     _, reference, outputs = replay(trace,config,layer_idx=layer_idx)
     injection = args.inject_after-1
     if not 0 <= injection < len(trace)-1:
@@ -97,17 +98,26 @@ def main():
     if any(p<1 for p in args.windows) or args.inject_after<1:
         parser.error('windows and inject-after must be positive')
     model,ids=load(args)
+    base=config_from(args)
+    _,policy,profile=prepare_policy(args,model,ids,base)
     baseline,_,_,_=run(model,ids)
-    exact,_,traces,_=run(model,ids,config_from(args,quantize=False),capture=True)
+    exact,_,traces,_=run(model,ids,config_from(args,quantize=False,online_window=False,online_precision=False),capture=True)
     layers={str(i):layer_probe(trace,args,layer_idx=i) for i,trace in traces.items()}
     variants={}
-    for dynamic in (False,True):
-        for mixed in (False,True):
-            config=config_from(args,dynamic_window=dynamic,mixed_precision=mixed)
-            logits,events,_,elapsed=run(model,ids,config)
-            variants[f'dynamic={dynamic},mixed={mixed}']=dict(config=asdict(config),
-                metrics=logits_metrics(logits,baseline,ids),layers=events,reference_wall_seconds=elapsed)
-    result=dict(metadata=metadata(args,model,ids),
+    combinations=[(False,False),(False,True),(True,False),(True,True)] if profile else [(False,False)]
+    for dynamic,mixed in combinations:
+        from leapquant.policy import resolve_policy,model_signature
+        config=config_from(args,online_window=False,online_precision=False)
+        resolved=resolve_policy(config,model_signature(model)['linear_layers'],profile,dynamic,mixed)
+        logits,events,_,elapsed=run(model,ids,resolved)
+        variants[f'layer_windows={dynamic},layer_bits={mixed}']=dict(config=asdict(config),
+            metrics=logits_metrics(logits,baseline,ids),layers=events,reference_wall_seconds=elapsed)
+    if args.online_window or args.online_precision:
+        logits,events,_,elapsed=run(model,ids,base)
+        variants['separate_online_experiment']=dict(config=asdict(base),metrics=logits_metrics(logits,baseline,ids),
+            layers=events,reference_wall_seconds=elapsed)
+    result=dict(metadata=metadata(args,model,ids),policy=policy,
+        omitted_variants=None if profile else "Offline layerwise variants omitted; run calibrate_leapquant.py then pass --layer-policy",
         unquantized_adapter_metrics=logits_metrics(exact,baseline,ids),layers=layers,variants=variants,
         interpretation='One-shot probes local distortion/persistence; repeated window sweeps probe frequency effects. '
           'Frozen layer inputs isolate recurrence, not interlayer/autoregressive feedback. '

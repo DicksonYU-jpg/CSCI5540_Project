@@ -42,57 +42,82 @@ python scripts/run_leapquant.py --tiny --max-tokens 64 --compensators 0 --output
 below download `Qwen/Qwen3.5-0.8B-Base` automatically on first use. They retain
 FP32 model arithmetic; 4/6/8 bits refer to recurrent-state residual quantization.
 
-## 2. Compare the four independent switch combinations
+## 2. Calibrate fixed settings per layer
 
-Start with 64 tokens on the 0.8B model, particularly when VRAM is limited. Each
-command also runs a native FP32 baseline on exactly the same input token IDs.
-Neither switch is enabled unless its flag is present.
-
-```bash
-# Fixed window, fixed 4-bit
-python scripts/run_leapquant.py --device cuda --bits 4 --window 16 --max-tokens 64 --output output/leapquant/fixed.json
-
-# Dynamic window only
-python scripts/run_leapquant.py --device cuda --bits 4 --window 16 --max-tokens 64 --dynamic-window --output output/leapquant/dynamic-window.json
-
-# Mixed precision only
-python scripts/run_leapquant.py --device cuda --bits 4 --window 16 --max-tokens 64 --mixed-precision --output output/leapquant/mixed-precision.json
-
-# Both
-python scripts/run_leapquant.py --device cuda --bits 4 --window 16 --max-tokens 64 --dynamic-window --mixed-precision --output output/leapquant/both.json
-```
-
-Mixed precision chooses among 4/6/8 bits using local reconstruction error; see
-`layers.*.events` for the bits actually selected. Dynamic windows may grow or
-shrink, and may worsen fidelity. Use `--bits 6` or `--bits 8` for other fixed-bit
-comparisons. For mixed precision, `--bits` is the minimum permitted precision.
-
-## 3. Diagnose quantization bottlenecks
+The intended mixed design chooses one window and bit width **per layer offline**;
+these remain fixed while tokens are processed. `--dynamic-window` means different
+fixed windows across layers. Online changes use separate optional flags.
 
 ```bash
-python scripts/diagnose_leapquant.py --device cuda --bits 4 --window 16 --windows 4 8 16 32 --max-tokens 128 --output output/leapquant/diagnostics.json
+python scripts/calibrate_leapquant.py --device cuda --max-tokens 128 --candidate-bits 4 6 8 --candidate-windows 4 8 16 32 --output output/leapquant/layer-policy.json
 ```
 
-This runs all four switch combinations automatically, plus controlled per-layer
-probes. Read these JSON fields:
+Use `--text "..."` or `--tokens-file calibration-ids.json` to supply representative
+calibration text (the default paragraph is only a mechanics demo). Need more than
+`2*p` actual tokens for each eligible candidate window `p`; `--max-tokens` is a
+cap, not generation or padding. Each layer selects the least modeled packed-memory
+candidate meeting its output-error threshold; unmet targets and all candidate
+measurements are recorded. This proxy does not guarantee actual VRAM or latency.
 
-- `layers.*.one_shot`: immediate distortion from one quantization and how it
-  propagates without further quantization.
-- `layers.*.repeated`: state/output error traces for each window size; compare
-  these with the one-shot probe to investigate accumulation.
-- `layers.*.update_retention`: distortion of small updates using a frozen grid.
-- `variants.*.metrics`: logits KL (lower is closer to native), top-1 agreement
-  with native (higher is closer), and teacher-forced NLL.
-- `variants.*.layers.*.events`: actual bit/window decisions and boundary errors.
+## 3. Compare four fixed-policy combinations on held-out data
 
-The default input is a repeated example paragraph. To study real text, pass
-`--text "..."` or `--tokens-file ids.json`; the latter is a JSON array of token
-IDs. `--max-tokens` is a cap, not a request to generate or pad tokens. Use enough
-actual input tokens for multiple completed windows and later readouts, and check
-the reported token count and boundary coverage. Increase to 256 tokens after
-the initial run fits. For reproducibility, pass the same `--revision <commit>`
-and input to every comparison; the validated model revision is
-`dc7cdfe2ee4154fa7e30f5b51ca41bfa40174e68`.
+Create a **different** toy evaluation input with the same tokenizer. This makes
+the smoke commands runnable; replace both toy inputs with separate real corpora
+for meaningful calibration/evaluation. Keep the evaluation IDs identical across
+comparisons:
+
+```bash
+python - <<'PYTHON'
+import json
+from pathlib import Path
+from transformers import AutoTokenizer
+tokenizer = AutoTokenizer.from_pretrained("Qwen/Qwen3.5-0.8B-Base")
+text = "A library keeps books on shelves. Readers find a title, borrow it, and return it later. " * 32
+path = Path("output/leapquant/heldout-ids.json")
+path.parent.mkdir(parents=True, exist_ok=True)
+path.write_text(json.dumps(tokenizer.encode(text)))
+print(path)
+PYTHON
+```
+
+
+```bash
+# Fixed global window and bits
+python scripts/run_leapquant.py --device cuda --layer-policy output/leapquant/layer-policy.json --tokens-file output/leapquant/heldout-ids.json --bits 4 --window 16 --max-tokens 128 --output output/leapquant/fixed.json
+# Per-layer windows only (constant over time)
+python scripts/run_leapquant.py --device cuda --layer-policy output/leapquant/layer-policy.json --tokens-file output/leapquant/heldout-ids.json --bits 4 --window 16 --max-tokens 128 --dynamic-window --output output/leapquant/layer-windows.json
+# Per-layer bits only (constant over time)
+python scripts/run_leapquant.py --device cuda --layer-policy output/leapquant/layer-policy.json --tokens-file output/leapquant/heldout-ids.json --bits 4 --window 16 --max-tokens 128 --mixed-precision --output output/leapquant/layer-bits.json
+# Both per-layer settings
+python scripts/run_leapquant.py --device cuda --layer-policy output/leapquant/layer-policy.json --tokens-file output/leapquant/heldout-ids.json --bits 4 --window 16 --max-tokens 128 --dynamic-window --mixed-precision --output output/leapquant/layer-both.json
+```
+
+The calibration profile is required for either per-layer flag; it is never learned
+silently from evaluation text. `policy.effective_layers` records the resolved
+settings; `policy.calibration_input_reused` exposes exact calibration-token reuse.
+Profiles must match the checkpoint revision, model/layer shapes and compensator
+count. A jointly calibrated profile's single-switch components are not separately
+optimized and may perform differently from the combined configuration.
+
+## 4. Diagnose quantization bottlenecks
+
+```bash
+python scripts/diagnose_leapquant.py --device cuda --layer-policy output/leapquant/layer-policy.json --tokens-file output/leapquant/heldout-ids.json --bits 4 --window 16 --windows 4 8 16 32 --max-tokens 128 --output output/leapquant/diagnostics.json
+```
+
+This automatically runs all four fixed-policy ablations plus controlled probes:
+`layers.*.one_shot` measures single injection and persistence,
+`layers.*.repeated` measures repeated/window errors, and
+`layers.*.update_retention` probes frozen-grid update distortion.
+`variants.*.metrics` contains full-model logits KL, top-1 agreement and NLL.
+The local diagnostic probes disable all controllers for a controlled comparison.
+Without `--layer-policy`, only the fixed baseline is evaluated and layerwise
+variants are explicitly omitted. Input must be long enough for multiple windows
+and subsequent readouts; inspect token counts and coverage fields.
+
+To separately experiment with settings changing **during decoding**, use
+`--online-window` and/or `--online-precision` without a profile. Those optional
+online heuristics are not the fixed per-layer method and may worsen fidelity.
 
 ## What this evaluates
 
@@ -106,7 +131,7 @@ containers; `actual_bytes` and hypothetical `logical_packed_bytes` are separate.
 Timings do not establish official LeapQuant kernel speedups. Batch size is one,
 and inputs are processed one token at a time. See the
 [method and supported scope](leapquant/README.md) and
-[recorded tests and real-model smoke results](leapquant/VALIDATION.md).
+[recorded fixed-policy tests and real-model results](leapquant/VALIDATION_LAYERWISE.md).
 
 # Weight quantization: existing workflow
 
