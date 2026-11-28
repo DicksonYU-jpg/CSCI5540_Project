@@ -1,0 +1,8 @@
+The projection, convolution and readout structure in qwen.py is adapted from
+Hugging Face Transformers modeling_qwen3_5.py (version 5.24.1).
+Copyright 2025 The Qwen Team and The HuggingFace Inc. team.
+Licensed under the Apache License, Version 2.0.
+
+The recurrent core, controllers and diagnostic experiment code are a new
+LeapQuant-inspired numerical reference and are not the upstream LeapQuant kernels.
+Modifications Copyright 2026 CSCI5540_Project contributors.

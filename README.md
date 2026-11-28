@@ -40,3 +40,10 @@ reference implementation, not fused KIVI CUDA kernels or a speedup claim.
 - Kelvin
 - Justin
 - Qing
+
+### LeapQuant recurrent-state experiment
+
+`leapquant/` provides a Qwen3.5 numerical reference with independently switchable
+adaptive window sizes and mixed 4/6/8-bit state precision, plus controlled one-shot
+and repeated-quantization diagnostics. It leaves weights and full-attention KV
+unchanged. See [usage, measurement and limitations](leapquant/README.md).

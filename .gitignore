@@ -259,3 +259,6 @@ Thumbs.db
 
 # Evaluator runs
 /output/
+
+# LeapQuant local diagnostic outputs
+/output/leapquant/

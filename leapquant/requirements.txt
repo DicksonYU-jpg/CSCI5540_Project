@@ -1,0 +1,6 @@
+# Validated reference adapter API. Install separately from weight-quantizer extras.
+torch>=2.4
+transformers==5.24.1
+accelerate>=0.28
+sentencepiece
+pytest>=8
