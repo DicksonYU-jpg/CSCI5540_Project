@@ -98,6 +98,21 @@ def main():
     if any(p<1 for p in args.windows) or args.inject_after<1:
         parser.error('windows and inject-after must be positive')
     model,ids=load(args)
+    if args.cases:
+        from leapquant.evaluation import evaluate_cases
+        report=evaluate_cases(args,model,args.cases)
+        probes={}
+        exact_config=config_from(args,quantize=False,online_window=False,online_precision=False)
+        for case in args.cases:
+            if case['provenance']['status']!='ready':
+                probes[case['id']]=dict(status=case['provenance']['status']);continue
+            if case['ids'].shape[1] <= args.inject_after:
+                probes[case['id']]=dict(status='skipped_injection_coverage');continue
+            _,_,traces,_=run(model,case['ids'],exact_config,capture=True)
+            probes[case['id']]=dict(status='ok',layers={str(i):layer_probe(trace,args,layer_idx=i) for i,trace in traces.items()})
+        report['controlled_probes']=probes
+        report['probe_note']='Each benchmark example has fresh state/cache; controlled probes disable layerwise/online controls'
+        save(args.output,report);print(args.output);return
     base=config_from(args)
     _,policy,profile=prepare_policy(args,model,ids,base)
     baseline,_,_,_=run(model,ids)
@@ -110,7 +125,8 @@ def main():
         config=config_from(args,online_window=False,online_precision=False)
         resolved=resolve_policy(config,model_signature(model)['linear_layers'],profile,dynamic,mixed)
         logits,events,_,elapsed=run(model,ids,resolved)
-        variants[f'layer_windows={dynamic},layer_bits={mixed}']=dict(config=asdict(config),
+        from leapquant.budget import selected_budget
+        variants[f'layer_windows={dynamic},layer_bits={mixed}']=dict(budget=selected_budget(profile,config,dynamic,mixed) if profile else dict(constrained=False),config=asdict(config),
             metrics=logits_metrics(logits,baseline,ids),layers=events,reference_wall_seconds=elapsed)
     if args.online_window or args.online_precision:
         logits,events,_,elapsed=run(model,ids,base)

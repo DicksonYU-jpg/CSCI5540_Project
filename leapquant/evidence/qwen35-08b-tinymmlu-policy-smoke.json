@@ -1,0 +1,2732 @@
+{
+  "schema_version": 1,
+  "model": {
+    "identifier": "Qwen/Qwen3.5-0.8B-Base",
+    "revision": "dc7cdfe2ee4154fa7e30f5b51ca41bfa40174e68"
+  },
+  "model_signature": {
+    "linear_layers": {
+      "0": {
+        "num_value_heads": 16,
+        "num_key_heads": 16,
+        "key_dim": 128,
+        "value_dim": 128
+      },
+      "1": {
+        "num_value_heads": 16,
+        "num_key_heads": 16,
+        "key_dim": 128,
+        "value_dim": 128
+      },
+      "2": {
+        "num_value_heads": 16,
+        "num_key_heads": 16,
+        "key_dim": 128,
+        "value_dim": 128
+      },
+      "4": {
+        "num_value_heads": 16,
+        "num_key_heads": 16,
+        "key_dim": 128,
+        "value_dim": 128
+      },
+      "5": {
+        "num_value_heads": 16,
+        "num_key_heads": 16,
+        "key_dim": 128,
+        "value_dim": 128
+      },
+      "6": {
+        "num_value_heads": 16,
+        "num_key_heads": 16,
+        "key_dim": 128,
+        "value_dim": 128
+      },
+      "8": {
+        "num_value_heads": 16,
+        "num_key_heads": 16,
+        "key_dim": 128,
+        "value_dim": 128
+      },
+      "9": {
+        "num_value_heads": 16,
+        "num_key_heads": 16,
+        "key_dim": 128,
+        "value_dim": 128
+      },
+      "10": {
+        "num_value_heads": 16,
+        "num_key_heads": 16,
+        "key_dim": 128,
+        "value_dim": 128
+      },
+      "12": {
+        "num_value_heads": 16,
+        "num_key_heads": 16,
+        "key_dim": 128,
+        "value_dim": 128
+      },
+      "13": {
+        "num_value_heads": 16,
+        "num_key_heads": 16,
+        "key_dim": 128,
+        "value_dim": 128
+      },
+      "14": {
+        "num_value_heads": 16,
+        "num_key_heads": 16,
+        "key_dim": 128,
+        "value_dim": 128
+      },
+      "16": {
+        "num_value_heads": 16,
+        "num_key_heads": 16,
+        "key_dim": 128,
+        "value_dim": 128
+      },
+      "17": {
+        "num_value_heads": 16,
+        "num_key_heads": 16,
+        "key_dim": 128,
+        "value_dim": 128
+      },
+      "18": {
+        "num_value_heads": 16,
+        "num_key_heads": 16,
+        "key_dim": 128,
+        "value_dim": 128
+      },
+      "20": {
+        "num_value_heads": 16,
+        "num_key_heads": 16,
+        "key_dim": 128,
+        "value_dim": 128
+      },
+      "21": {
+        "num_value_heads": 16,
+        "num_key_heads": 16,
+        "key_dim": 128,
+        "value_dim": 128
+      },
+      "22": {
+        "num_value_heads": 16,
+        "num_key_heads": 16,
+        "key_dim": 128,
+        "value_dim": 128
+      }
+    },
+    "hidden_size": 1024,
+    "vocab_size": 248320,
+    "layer_types": [
+      "linear_attention",
+      "linear_attention",
+      "linear_attention",
+      "full_attention",
+      "linear_attention",
+      "linear_attention",
+      "linear_attention",
+      "full_attention",
+      "linear_attention",
+      "linear_attention",
+      "linear_attention",
+      "full_attention",
+      "linear_attention",
+      "linear_attention",
+      "linear_attention",
+      "full_attention",
+      "linear_attention",
+      "linear_attention",
+      "linear_attention",
+      "full_attention",
+      "linear_attention",
+      "linear_attention",
+      "linear_attention",
+      "full_attention"
+    ]
+  },
+  "representation": {
+    "compensators": 2,
+    "format": "symmetric-row-smoothed-svd-fp32-v1"
+  },
+  "calibration": {
+    "model": "Qwen/Qwen3.5-0.8B-Base",
+    "model_revision": "dc7cdfe2ee4154fa7e30f5b51ca41bfa40174e68",
+    "requested_revision": "dc7cdfe2ee4154fa7e30f5b51ca41bfa40174e68",
+    "tokens": 50,
+    "token_ids_sha256": "ed5d21a59a0377d6f6da6faefc89da22789c84465052641d281711b8d2b2119e",
+    "seed": 0,
+    "data_seed": 1,
+    "torch": "2.15.0",
+    "transformers": "5.24.1",
+    "python": "3.12.14",
+    "device": "cpu",
+    "dtype": "float32",
+    "threads": 4,
+    "scope": "numerical reference, int8 containers for 4/6/8-bit codes, no speedup claim",
+    "corpus": {
+      "mode": "benchmark",
+      "benchmark": "tinyMMLU",
+      "dataset": "tinyBenchmarks/tinyMMLU",
+      "dataset_revision": "cd6a8ee9e1e6f3f18f683535f6c096c386a85da3",
+      "split": "dev",
+      "role": "calibration",
+      "source_file": "all/dev-00000-of-00001.parquet",
+      "file_sha256": "87629a6995d828916778a06697a0faf095065c9bd2f931a7d2d4abfe83881ee9",
+      "available_examples": 285,
+      "requested_examples": 1,
+      "offset": 0,
+      "selected_examples": 1,
+      "selection": "contiguous source rows offset=0, limit=1",
+      "protocol": "raw zero-shot question/choices + Answer:, no gold or input_formatted demonstrations",
+      "official_fewshot_protocol": false,
+      "items": [
+        {
+          "id": "tinyMMLU:dev:0",
+          "question_sha256": "ebe5f10035a2397806cc900de5d7123a037d2b4d063f736a03c883191bf01dba",
+          "question_prefix_sha256": "ebe5f10035a2397806cc900de5d7123a037d2b4d063f736a03c883191bf01dba",
+          "prompt_sha256": "c1ad10c289a5094bd0b0c428dda17177fb4bbb6b0c77aaac443d6da40629ad7c"
+        }
+      ],
+      "question_set_sha256": "b9ab055fd1702d56fe5d7e7558971e080c2c4d0756041c8f1524115bd3903853"
+    },
+    "items": [
+      {
+        "id": "tinyMMLU:dev:0",
+        "source_index": 0,
+        "split": "dev",
+        "question_sha256": "ebe5f10035a2397806cc900de5d7123a037d2b4d063f736a03c883191bf01dba",
+        "question_prefix_sha256": "ebe5f10035a2397806cc900de5d7123a037d2b4d063f736a03c883191bf01dba",
+        "prompt_sha256": "c1ad10c289a5094bd0b0c428dda17177fb4bbb6b0c77aaac443d6da40629ad7c",
+        "tokens": 50,
+        "original_tokens": 50,
+        "token_ids_sha256": "04896482288b8e478a31c65832ff69f8dfb3626e39b78ac2c95c3e1a755cbe24",
+        "truncated": false,
+        "status": "ready",
+        "max_tokens": 64
+      }
+    ],
+    "text_sha256": null
+  },
+  "selection": {
+    "max_output_relative_mse": 0.001,
+    "objective": "error",
+    "objective_description": "memory: least modeled cost satisfying error threshold, else least error; error: least measured error then modeled cost",
+    "comparison": "same post-boundary suffix starting at largest eligible candidate window",
+    "memory_scope": "packed boundary metadata/compensators plus a full update buffer; excludes initial dense zero state, temporaries, native caches and weights",
+    "no_global_budget": true,
+    "no_hardware_latency_claim": true
+  },
+  "unquantized_adapter_metrics": [
+    {
+      "id": "tinyMMLU:dev:0",
+      "metrics": {
+        "mean_kl": 1.3430240919376502e-08,
+        "max_kl": 2.293731711233704e-07,
+        "top1_agreement": 1.0,
+        "teacher_forced_nll": 1.763890027999878,
+        "kl_per_token": [
+          -7.538798740824859e-08,
+          1.6788007428658602e-08,
+          -9.7144848609787e-08,
+          1.235767399521137e-07,
+          9.497043151895923e-09,
+          -1.1957618895053201e-08,
+          3.076990395811663e-08,
+          5.300760363979862e-08,
+          -3.782356117199015e-08,
+          1.1786440978767132e-07,
+          2.7740053809566234e-08,
+          1.1846045033792052e-08,
+          -7.899799925326079e-08,
+          7.98179229377638e-08,
+          1.103506477306837e-07,
+          -9.9413512089086e-08,
+          -6.427450216506259e-08,
+          -1.058152179211902e-07,
+          4.4484465888672275e-08,
+          2.293731711233704e-07,
+          -2.0082600471482692e-08,
+          3.9082145519842015e-08,
+          7.66589991485489e-08,
+          1.8776924548546958e-07,
+          -5.442284845003087e-09,
+          3.337408571724154e-08,
+          1.1699832214162598e-07,
+          -1.0954408224961298e-07,
+          -5.2450136678316994e-08,
+          1.9716484445098104e-08,
+          1.312861286351108e-07,
+          -3.503296142071122e-08,
+          -6.256735218812537e-08,
+          1.1764367968680745e-07,
+          2.9900824927153735e-08,
+          -3.8142950131714315e-08,
+          2.4237184703679304e-08,
+          -4.6126564789972235e-09,
+          -1.2881255784247259e-10,
+          -5.096425681472283e-08,
+          -7.906594490236785e-09,
+          -2.5560741079289073e-08,
+          2.1818454598587778e-08,
+          -1.0880182088612855e-07,
+          -5.086310039814634e-09,
+          6.635152516309972e-08,
+          -6.420088993763784e-08,
+          5.42231370914692e-09,
+          -1.7960823106566437e-10,
+          1.076560351975786e-07
+        ]
+      }
+    }
+  ],
+  "layers": {
+    "0": {
+      "bits": 6,
+      "window": 8,
+      "target_met": true,
+      "objective": "error",
+      "selection": {
+        "bits": 6,
+        "window": 8,
+        "output_relative_mse": 1.894918994657726e-07,
+        "squared_error": 3.717520020152243e-07,
+        "reference_energy": 1.961835851892829,
+        "score_start_token_zero_based": 8,
+        "scored_samples": 42,
+        "scored_items": 1,
+        "items": [
+          {
+            "id": "tinyMMLU:dev:0",
+            "tokens": 50,
+            "squared_error": 3.717520020152243e-07,
+            "reference_energy": 1.961835851892829,
+            "scored_samples": 42,
+            "completed_boundaries": 6
+          }
+        ],
+        "rejection_reason": null,
+        "eligible": true,
+        "target_met": true,
+        "modeled_steady_window_packed_bytes": 377344
+      },
+      "candidates": [
+        {
+          "bits": 4,
+          "window": 4,
+          "output_relative_mse": 7.009939307150514e-06,
+          "squared_error": 1.3752350252360657e-05,
+          "reference_energy": 1.961835851892829,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 1.3752350252360657e-05,
+              "reference_energy": 1.961835851892829,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 246016
+        },
+        {
+          "bits": 4,
+          "window": 8,
+          "output_relative_mse": 3.8234696143149396e-06,
+          "squared_error": 7.501019767985895e-06,
+          "reference_energy": 1.961835851892829,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 7.501019767985895e-06,
+              "reference_energy": 1.961835851892829,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311808
+        },
+        {
+          "bits": 6,
+          "window": 4,
+          "output_relative_mse": 4.376101209797374e-07,
+          "squared_error": 8.58519224489207e-07,
+          "reference_energy": 1.961835851892829,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 8.58519224489207e-07,
+              "reference_energy": 1.961835851892829,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311552
+        },
+        {
+          "bits": 6,
+          "window": 8,
+          "output_relative_mse": 1.894918994657726e-07,
+          "squared_error": 3.717520020152243e-07,
+          "reference_energy": 1.961835851892829,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 3.717520020152243e-07,
+              "reference_energy": 1.961835851892829,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 377344
+        }
+      ],
+      "trace_sha256": "dd77378c6fc8521b33b2e5ae5062f6b43ed0a9dd104b93f5bf7ba0acbe23b6ac",
+      "coverage": {
+        "scored_ids": [
+          "tinyMMLU:dev:0"
+        ],
+        "excluded_items": [],
+        "policy": "all ready examples and same suffix across all eligible candidates; each needs >2*window tokens; state reset per example"
+      }
+    },
+    "1": {
+      "bits": 6,
+      "window": 8,
+      "target_met": true,
+      "objective": "error",
+      "selection": {
+        "bits": 6,
+        "window": 8,
+        "output_relative_mse": 2.815936791354789e-05,
+        "squared_error": 1.3161089906787993e-06,
+        "reference_energy": 0.04673787404317409,
+        "score_start_token_zero_based": 8,
+        "scored_samples": 42,
+        "scored_items": 1,
+        "items": [
+          {
+            "id": "tinyMMLU:dev:0",
+            "tokens": 50,
+            "squared_error": 1.3161089906787993e-06,
+            "reference_energy": 0.04673787404317409,
+            "scored_samples": 42,
+            "completed_boundaries": 6
+          }
+        ],
+        "rejection_reason": null,
+        "eligible": true,
+        "target_met": true,
+        "modeled_steady_window_packed_bytes": 377344
+      },
+      "candidates": [
+        {
+          "bits": 4,
+          "window": 4,
+          "output_relative_mse": 0.0009846800875487774,
+          "squared_error": 4.602185390467639e-05,
+          "reference_energy": 0.04673787404317409,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 4.602185390467639e-05,
+              "reference_energy": 0.04673787404317409,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 246016
+        },
+        {
+          "bits": 4,
+          "window": 8,
+          "output_relative_mse": 0.0004401711656245819,
+          "squared_error": 2.057266449639883e-05,
+          "reference_energy": 0.04673787404317409,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 2.057266449639883e-05,
+              "reference_energy": 0.04673787404317409,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311808
+        },
+        {
+          "bits": 6,
+          "window": 4,
+          "output_relative_mse": 6.322210388643522e-05,
+          "squared_error": 2.9548667281886765e-06,
+          "reference_energy": 0.04673787404317409,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 2.9548667281886765e-06,
+              "reference_energy": 0.04673787404317409,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311552
+        },
+        {
+          "bits": 6,
+          "window": 8,
+          "output_relative_mse": 2.815936791354789e-05,
+          "squared_error": 1.3161089906787993e-06,
+          "reference_energy": 0.04673787404317409,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 1.3161089906787993e-06,
+              "reference_energy": 0.04673787404317409,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 377344
+        }
+      ],
+      "trace_sha256": "3749de0715d9863771ede691e500a031522378118853b216370485a1e6416e1f",
+      "coverage": {
+        "scored_ids": [
+          "tinyMMLU:dev:0"
+        ],
+        "excluded_items": [],
+        "policy": "all ready examples and same suffix across all eligible candidates; each needs >2*window tokens; state reset per example"
+      }
+    },
+    "2": {
+      "bits": 6,
+      "window": 8,
+      "target_met": true,
+      "objective": "error",
+      "selection": {
+        "bits": 6,
+        "window": 8,
+        "output_relative_mse": 1.0303564484001754e-05,
+        "squared_error": 4.774856559031093e-06,
+        "reference_energy": 0.46341793332248926,
+        "score_start_token_zero_based": 8,
+        "scored_samples": 42,
+        "scored_items": 1,
+        "items": [
+          {
+            "id": "tinyMMLU:dev:0",
+            "tokens": 50,
+            "squared_error": 4.774856559031093e-06,
+            "reference_energy": 0.46341793332248926,
+            "scored_samples": 42,
+            "completed_boundaries": 6
+          }
+        ],
+        "rejection_reason": null,
+        "eligible": true,
+        "target_met": true,
+        "modeled_steady_window_packed_bytes": 377344
+      },
+      "candidates": [
+        {
+          "bits": 4,
+          "window": 4,
+          "output_relative_mse": 0.00046318863137730516,
+          "squared_error": 0.00021464991829134306,
+          "reference_energy": 0.46341793332248926,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 0.00021464991829134306,
+              "reference_energy": 0.46341793332248926,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 246016
+        },
+        {
+          "bits": 4,
+          "window": 8,
+          "output_relative_mse": 0.00019205284953152416,
+          "squared_error": 8.900073461859392e-05,
+          "reference_energy": 0.46341793332248926,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 8.900073461859392e-05,
+              "reference_energy": 0.46341793332248926,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311808
+        },
+        {
+          "bits": 6,
+          "window": 4,
+          "output_relative_mse": 1.9528162896075193e-05,
+          "squared_error": 9.049700890884083e-06,
+          "reference_energy": 0.46341793332248926,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 9.049700890884083e-06,
+              "reference_energy": 0.46341793332248926,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311552
+        },
+        {
+          "bits": 6,
+          "window": 8,
+          "output_relative_mse": 1.0303564484001754e-05,
+          "squared_error": 4.774856559031093e-06,
+          "reference_energy": 0.46341793332248926,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 4.774856559031093e-06,
+              "reference_energy": 0.46341793332248926,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 377344
+        }
+      ],
+      "trace_sha256": "caa6392a699dd825bfc26130e152ea596eb41e6fdb091b95538ddf0bd7133d8f",
+      "coverage": {
+        "scored_ids": [
+          "tinyMMLU:dev:0"
+        ],
+        "excluded_items": [],
+        "policy": "all ready examples and same suffix across all eligible candidates; each needs >2*window tokens; state reset per example"
+      }
+    },
+    "4": {
+      "bits": 6,
+      "window": 8,
+      "target_met": true,
+      "objective": "error",
+      "selection": {
+        "bits": 6,
+        "window": 8,
+        "output_relative_mse": 1.9387372926975012e-05,
+        "squared_error": 6.173439537349168e-05,
+        "reference_energy": 3.1842578984797,
+        "score_start_token_zero_based": 8,
+        "scored_samples": 42,
+        "scored_items": 1,
+        "items": [
+          {
+            "id": "tinyMMLU:dev:0",
+            "tokens": 50,
+            "squared_error": 6.173439537349168e-05,
+            "reference_energy": 3.1842578984797,
+            "scored_samples": 42,
+            "completed_boundaries": 6
+          }
+        ],
+        "rejection_reason": null,
+        "eligible": true,
+        "target_met": true,
+        "modeled_steady_window_packed_bytes": 377344
+      },
+      "candidates": [
+        {
+          "bits": 4,
+          "window": 4,
+          "output_relative_mse": 0.0008483226383177133,
+          "squared_error": 0.0027012780615223164,
+          "reference_energy": 3.1842578984797,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 0.0027012780615223164,
+              "reference_energy": 3.1842578984797,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 246016
+        },
+        {
+          "bits": 4,
+          "window": 8,
+          "output_relative_mse": 0.000368071364814068,
+          "squared_error": 0.001172034150613399,
+          "reference_energy": 3.1842578984797,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 0.001172034150613399,
+              "reference_energy": 3.1842578984797,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311808
+        },
+        {
+          "bits": 6,
+          "window": 4,
+          "output_relative_mse": 3.678839149140853e-05,
+          "squared_error": 0.00011714372617888102,
+          "reference_energy": 3.1842578984797,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 0.00011714372617888102,
+              "reference_energy": 3.1842578984797,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311552
+        },
+        {
+          "bits": 6,
+          "window": 8,
+          "output_relative_mse": 1.9387372926975012e-05,
+          "squared_error": 6.173439537349168e-05,
+          "reference_energy": 3.1842578984797,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 6.173439537349168e-05,
+              "reference_energy": 3.1842578984797,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 377344
+        }
+      ],
+      "trace_sha256": "b284683070082cde3f7972f78ddb49f924641f6d9e9739d2cbabc717092af0e0",
+      "coverage": {
+        "scored_ids": [
+          "tinyMMLU:dev:0"
+        ],
+        "excluded_items": [],
+        "policy": "all ready examples and same suffix across all eligible candidates; each needs >2*window tokens; state reset per example"
+      }
+    },
+    "5": {
+      "bits": 6,
+      "window": 8,
+      "target_met": true,
+      "objective": "error",
+      "selection": {
+        "bits": 6,
+        "window": 8,
+        "output_relative_mse": 1.832002377852009e-05,
+        "squared_error": 5.476412109572948e-06,
+        "reference_energy": 0.2989304040092975,
+        "score_start_token_zero_based": 8,
+        "scored_samples": 42,
+        "scored_items": 1,
+        "items": [
+          {
+            "id": "tinyMMLU:dev:0",
+            "tokens": 50,
+            "squared_error": 5.476412109572948e-06,
+            "reference_energy": 0.2989304040092975,
+            "scored_samples": 42,
+            "completed_boundaries": 6
+          }
+        ],
+        "rejection_reason": null,
+        "eligible": true,
+        "target_met": true,
+        "modeled_steady_window_packed_bytes": 377344
+      },
+      "candidates": [
+        {
+          "bits": 4,
+          "window": 4,
+          "output_relative_mse": 0.0005351187156093431,
+          "squared_error": 0.0001599632538500373,
+          "reference_energy": 0.2989304040092975,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 0.0001599632538500373,
+              "reference_energy": 0.2989304040092975,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 246016
+        },
+        {
+          "bits": 4,
+          "window": 8,
+          "output_relative_mse": 0.0003912858778884188,
+          "squared_error": 0.00011696724556031768,
+          "reference_energy": 0.2989304040092975,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 0.00011696724556031768,
+              "reference_energy": 0.2989304040092975,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311808
+        },
+        {
+          "bits": 6,
+          "window": 4,
+          "output_relative_mse": 3.270906625721638e-05,
+          "squared_error": 9.777734391036574e-06,
+          "reference_energy": 0.2989304040092975,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 9.777734391036574e-06,
+              "reference_energy": 0.2989304040092975,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311552
+        },
+        {
+          "bits": 6,
+          "window": 8,
+          "output_relative_mse": 1.832002377852009e-05,
+          "squared_error": 5.476412109572948e-06,
+          "reference_energy": 0.2989304040092975,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 5.476412109572948e-06,
+              "reference_energy": 0.2989304040092975,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 377344
+        }
+      ],
+      "trace_sha256": "d6247ef5759fba78cfc983b913305fa827683dbffaddf4209f649c04e9218443",
+      "coverage": {
+        "scored_ids": [
+          "tinyMMLU:dev:0"
+        ],
+        "excluded_items": [],
+        "policy": "all ready examples and same suffix across all eligible candidates; each needs >2*window tokens; state reset per example"
+      }
+    },
+    "6": {
+      "bits": 6,
+      "window": 8,
+      "target_met": true,
+      "objective": "error",
+      "selection": {
+        "bits": 6,
+        "window": 8,
+        "output_relative_mse": 3.0244890972191794e-05,
+        "squared_error": 1.5807357538477618e-06,
+        "reference_energy": 0.05226455454248935,
+        "score_start_token_zero_based": 8,
+        "scored_samples": 42,
+        "scored_items": 1,
+        "items": [
+          {
+            "id": "tinyMMLU:dev:0",
+            "tokens": 50,
+            "squared_error": 1.5807357538477618e-06,
+            "reference_energy": 0.05226455454248935,
+            "scored_samples": 42,
+            "completed_boundaries": 6
+          }
+        ],
+        "rejection_reason": null,
+        "eligible": true,
+        "target_met": true,
+        "modeled_steady_window_packed_bytes": 377344
+      },
+      "candidates": [
+        {
+          "bits": 4,
+          "window": 4,
+          "output_relative_mse": 0.0012848837765447579,
+          "squared_error": 6.71538782199832e-05,
+          "reference_energy": 0.05226455454248935,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 6.71538782199832e-05,
+              "reference_energy": 0.05226455454248935,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": false,
+          "modeled_steady_window_packed_bytes": 246016
+        },
+        {
+          "bits": 4,
+          "window": 8,
+          "output_relative_mse": 0.0007139770217598897,
+          "squared_error": 3.7315690995853856e-05,
+          "reference_energy": 0.05226455454248935,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 3.7315690995853856e-05,
+              "reference_energy": 0.05226455454248935,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311808
+        },
+        {
+          "bits": 6,
+          "window": 4,
+          "output_relative_mse": 6.023540274089935e-05,
+          "squared_error": 3.1481764919405464e-06,
+          "reference_energy": 0.05226455454248935,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 3.1481764919405464e-06,
+              "reference_energy": 0.05226455454248935,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311552
+        },
+        {
+          "bits": 6,
+          "window": 8,
+          "output_relative_mse": 3.0244890972191794e-05,
+          "squared_error": 1.5807357538477618e-06,
+          "reference_energy": 0.05226455454248935,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 1.5807357538477618e-06,
+              "reference_energy": 0.05226455454248935,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 377344
+        }
+      ],
+      "trace_sha256": "afc09bfea98350be22ced7acb2f22033dbe12cbb800a00d81e3312ebdd14031f",
+      "coverage": {
+        "scored_ids": [
+          "tinyMMLU:dev:0"
+        ],
+        "excluded_items": [],
+        "policy": "all ready examples and same suffix across all eligible candidates; each needs >2*window tokens; state reset per example"
+      }
+    },
+    "8": {
+      "bits": 6,
+      "window": 8,
+      "target_met": true,
+      "objective": "error",
+      "selection": {
+        "bits": 6,
+        "window": 8,
+        "output_relative_mse": 2.6976913596383513e-05,
+        "squared_error": 1.981663357852881e-05,
+        "reference_energy": 0.7345774937421083,
+        "score_start_token_zero_based": 8,
+        "scored_samples": 42,
+        "scored_items": 1,
+        "items": [
+          {
+            "id": "tinyMMLU:dev:0",
+            "tokens": 50,
+            "squared_error": 1.981663357852881e-05,
+            "reference_energy": 0.7345774937421083,
+            "scored_samples": 42,
+            "completed_boundaries": 6
+          }
+        ],
+        "rejection_reason": null,
+        "eligible": true,
+        "target_met": true,
+        "modeled_steady_window_packed_bytes": 377344
+      },
+      "candidates": [
+        {
+          "bits": 4,
+          "window": 4,
+          "output_relative_mse": 0.0009080187476029096,
+          "squared_error": 0.0006670101358849934,
+          "reference_energy": 0.7345774937421083,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 0.0006670101358849934,
+              "reference_energy": 0.7345774937421083,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 246016
+        },
+        {
+          "bits": 4,
+          "window": 8,
+          "output_relative_mse": 0.0004363879878595076,
+          "squared_error": 0.0003205607944209987,
+          "reference_energy": 0.7345774937421083,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 0.0003205607944209987,
+              "reference_energy": 0.7345774937421083,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311808
+        },
+        {
+          "bits": 6,
+          "window": 4,
+          "output_relative_mse": 4.916866257309485e-05,
+          "squared_error": 3.6118192923595416e-05,
+          "reference_energy": 0.7345774937421083,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 3.6118192923595416e-05,
+              "reference_energy": 0.7345774937421083,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311552
+        },
+        {
+          "bits": 6,
+          "window": 8,
+          "output_relative_mse": 2.6976913596383513e-05,
+          "squared_error": 1.981663357852881e-05,
+          "reference_energy": 0.7345774937421083,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 1.981663357852881e-05,
+              "reference_energy": 0.7345774937421083,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 377344
+        }
+      ],
+      "trace_sha256": "ced9f5a5a3275d7a706ddffd55d60bdd2aca566d8e8d66730dca27fe96ebded4",
+      "coverage": {
+        "scored_ids": [
+          "tinyMMLU:dev:0"
+        ],
+        "excluded_items": [],
+        "policy": "all ready examples and same suffix across all eligible candidates; each needs >2*window tokens; state reset per example"
+      }
+    },
+    "9": {
+      "bits": 6,
+      "window": 8,
+      "target_met": true,
+      "objective": "error",
+      "selection": {
+        "bits": 6,
+        "window": 8,
+        "output_relative_mse": 3.034285885008793e-05,
+        "squared_error": 9.489774006610219e-07,
+        "reference_energy": 0.031275147979613394,
+        "score_start_token_zero_based": 8,
+        "scored_samples": 42,
+        "scored_items": 1,
+        "items": [
+          {
+            "id": "tinyMMLU:dev:0",
+            "tokens": 50,
+            "squared_error": 9.489774006610219e-07,
+            "reference_energy": 0.031275147979613394,
+            "scored_samples": 42,
+            "completed_boundaries": 6
+          }
+        ],
+        "rejection_reason": null,
+        "eligible": true,
+        "target_met": true,
+        "modeled_steady_window_packed_bytes": 377344
+      },
+      "candidates": [
+        {
+          "bits": 4,
+          "window": 4,
+          "output_relative_mse": 0.0009055389203154765,
+          "squared_error": 2.832086373416587e-05,
+          "reference_energy": 0.031275147979613394,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 2.832086373416587e-05,
+              "reference_energy": 0.031275147979613394,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 246016
+        },
+        {
+          "bits": 4,
+          "window": 8,
+          "output_relative_mse": 0.00045463065812581814,
+          "squared_error": 1.4218641108953989e-05,
+          "reference_energy": 0.031275147979613394,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 1.4218641108953989e-05,
+              "reference_energy": 0.031275147979613394,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311808
+        },
+        {
+          "bits": 6,
+          "window": 4,
+          "output_relative_mse": 5.510098450483592e-05,
+          "squared_error": 1.723291444211128e-06,
+          "reference_energy": 0.031275147979613394,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 1.723291444211128e-06,
+              "reference_energy": 0.031275147979613394,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311552
+        },
+        {
+          "bits": 6,
+          "window": 8,
+          "output_relative_mse": 3.034285885008793e-05,
+          "squared_error": 9.489774006610219e-07,
+          "reference_energy": 0.031275147979613394,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 9.489774006610219e-07,
+              "reference_energy": 0.031275147979613394,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 377344
+        }
+      ],
+      "trace_sha256": "45f608ec04e90f8cf0684484cb6994b98595cbf232b6b49c6b8c8c24ad2596a0",
+      "coverage": {
+        "scored_ids": [
+          "tinyMMLU:dev:0"
+        ],
+        "excluded_items": [],
+        "policy": "all ready examples and same suffix across all eligible candidates; each needs >2*window tokens; state reset per example"
+      }
+    },
+    "10": {
+      "bits": 6,
+      "window": 8,
+      "target_met": true,
+      "objective": "error",
+      "selection": {
+        "bits": 6,
+        "window": 8,
+        "output_relative_mse": 5.488478383883742e-05,
+        "squared_error": 8.981743998548453e-07,
+        "reference_energy": 0.01636472510290332,
+        "score_start_token_zero_based": 8,
+        "scored_samples": 42,
+        "scored_items": 1,
+        "items": [
+          {
+            "id": "tinyMMLU:dev:0",
+            "tokens": 50,
+            "squared_error": 8.981743998548453e-07,
+            "reference_energy": 0.01636472510290332,
+            "scored_samples": 42,
+            "completed_boundaries": 6
+          }
+        ],
+        "rejection_reason": null,
+        "eligible": true,
+        "target_met": true,
+        "modeled_steady_window_packed_bytes": 377344
+      },
+      "candidates": [
+        {
+          "bits": 4,
+          "window": 4,
+          "output_relative_mse": 0.002497337027567621,
+          "squared_error": 4.086823394544581e-05,
+          "reference_energy": 0.01636472510290332,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 4.086823394544581e-05,
+              "reference_energy": 0.01636472510290332,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": false,
+          "modeled_steady_window_packed_bytes": 246016
+        },
+        {
+          "bits": 4,
+          "window": 8,
+          "output_relative_mse": 0.001113301831280105,
+          "squared_error": 1.8218878425457774e-05,
+          "reference_energy": 0.01636472510290332,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 1.8218878425457774e-05,
+              "reference_energy": 0.01636472510290332,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": false,
+          "modeled_steady_window_packed_bytes": 311808
+        },
+        {
+          "bits": 6,
+          "window": 4,
+          "output_relative_mse": 0.0001282952353159891,
+          "squared_error": 2.099516257958456e-06,
+          "reference_energy": 0.01636472510290332,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 2.099516257958456e-06,
+              "reference_energy": 0.01636472510290332,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311552
+        },
+        {
+          "bits": 6,
+          "window": 8,
+          "output_relative_mse": 5.488478383883742e-05,
+          "squared_error": 8.981743998548453e-07,
+          "reference_energy": 0.01636472510290332,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 8.981743998548453e-07,
+              "reference_energy": 0.01636472510290332,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 377344
+        }
+      ],
+      "trace_sha256": "33757761ed376e2e603e8d663c0331144231d09b1305248cad024055ba36e721",
+      "coverage": {
+        "scored_ids": [
+          "tinyMMLU:dev:0"
+        ],
+        "excluded_items": [],
+        "policy": "all ready examples and same suffix across all eligible candidates; each needs >2*window tokens; state reset per example"
+      }
+    },
+    "12": {
+      "bits": 6,
+      "window": 8,
+      "target_met": true,
+      "objective": "error",
+      "selection": {
+        "bits": 6,
+        "window": 8,
+        "output_relative_mse": 2.2163292301369267e-05,
+        "squared_error": 2.8712982697243206e-05,
+        "reference_energy": 1.2955197407864034,
+        "score_start_token_zero_based": 8,
+        "scored_samples": 42,
+        "scored_items": 1,
+        "items": [
+          {
+            "id": "tinyMMLU:dev:0",
+            "tokens": 50,
+            "squared_error": 2.8712982697243206e-05,
+            "reference_energy": 1.2955197407864034,
+            "scored_samples": 42,
+            "completed_boundaries": 6
+          }
+        ],
+        "rejection_reason": null,
+        "eligible": true,
+        "target_met": true,
+        "modeled_steady_window_packed_bytes": 377344
+      },
+      "candidates": [
+        {
+          "bits": 4,
+          "window": 4,
+          "output_relative_mse": 0.0008158704730367071,
+          "squared_error": 0.0010569763037437951,
+          "reference_energy": 1.2955197407864034,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 0.0010569763037437951,
+              "reference_energy": 1.2955197407864034,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 246016
+        },
+        {
+          "bits": 4,
+          "window": 8,
+          "output_relative_mse": 0.00043345687294145396,
+          "squared_error": 0.0005615519356751975,
+          "reference_energy": 1.2955197407864034,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 0.0005615519356751975,
+              "reference_energy": 1.2955197407864034,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311808
+        },
+        {
+          "bits": 6,
+          "window": 4,
+          "output_relative_mse": 5.2918560390528487e-05,
+          "squared_error": 6.85570396399271e-05,
+          "reference_energy": 1.2955197407864034,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 6.85570396399271e-05,
+              "reference_energy": 1.2955197407864034,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311552
+        },
+        {
+          "bits": 6,
+          "window": 8,
+          "output_relative_mse": 2.2163292301369267e-05,
+          "squared_error": 2.8712982697243206e-05,
+          "reference_energy": 1.2955197407864034,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 2.8712982697243206e-05,
+              "reference_energy": 1.2955197407864034,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 377344
+        }
+      ],
+      "trace_sha256": "86021b1e57cd5e5ad74835e40fa5767e3d1daf5a1d99cd28d68b2cc211118b68",
+      "coverage": {
+        "scored_ids": [
+          "tinyMMLU:dev:0"
+        ],
+        "excluded_items": [],
+        "policy": "all ready examples and same suffix across all eligible candidates; each needs >2*window tokens; state reset per example"
+      }
+    },
+    "13": {
+      "bits": 6,
+      "window": 8,
+      "target_met": true,
+      "objective": "error",
+      "selection": {
+        "bits": 6,
+        "window": 8,
+        "output_relative_mse": 2.9064319285741887e-05,
+        "squared_error": 4.399535075139127e-07,
+        "reference_energy": 0.015137237627641298,
+        "score_start_token_zero_based": 8,
+        "scored_samples": 42,
+        "scored_items": 1,
+        "items": [
+          {
+            "id": "tinyMMLU:dev:0",
+            "tokens": 50,
+            "squared_error": 4.399535075139127e-07,
+            "reference_energy": 0.015137237627641298,
+            "scored_samples": 42,
+            "completed_boundaries": 6
+          }
+        ],
+        "rejection_reason": null,
+        "eligible": true,
+        "target_met": true,
+        "modeled_steady_window_packed_bytes": 377344
+      },
+      "candidates": [
+        {
+          "bits": 4,
+          "window": 4,
+          "output_relative_mse": 0.0011192576792654664,
+          "squared_error": 1.6942469457603693e-05,
+          "reference_energy": 0.015137237627641298,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 1.6942469457603693e-05,
+              "reference_energy": 0.015137237627641298,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": false,
+          "modeled_steady_window_packed_bytes": 246016
+        },
+        {
+          "bits": 4,
+          "window": 8,
+          "output_relative_mse": 0.0005388061124469229,
+          "squared_error": 8.15603615933469e-06,
+          "reference_energy": 0.015137237627641298,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 8.15603615933469e-06,
+              "reference_energy": 0.015137237627641298,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311808
+        },
+        {
+          "bits": 6,
+          "window": 4,
+          "output_relative_mse": 5.639573369934641e-05,
+          "squared_error": 8.536756221921848e-07,
+          "reference_energy": 0.015137237627641298,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 8.536756221921848e-07,
+              "reference_energy": 0.015137237627641298,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311552
+        },
+        {
+          "bits": 6,
+          "window": 8,
+          "output_relative_mse": 2.9064319285741887e-05,
+          "squared_error": 4.399535075139127e-07,
+          "reference_energy": 0.015137237627641298,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 4.399535075139127e-07,
+              "reference_energy": 0.015137237627641298,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 377344
+        }
+      ],
+      "trace_sha256": "ffb1cf59fa64125f4942516c8cf4be1e5fe71dd2bf22ab177cd631ba30e603e5",
+      "coverage": {
+        "scored_ids": [
+          "tinyMMLU:dev:0"
+        ],
+        "excluded_items": [],
+        "policy": "all ready examples and same suffix across all eligible candidates; each needs >2*window tokens; state reset per example"
+      }
+    },
+    "14": {
+      "bits": 6,
+      "window": 8,
+      "target_met": true,
+      "objective": "error",
+      "selection": {
+        "bits": 6,
+        "window": 8,
+        "output_relative_mse": 3.486758847243567e-05,
+        "squared_error": 1.4440304092477874e-06,
+        "reference_energy": 0.041414691193494946,
+        "score_start_token_zero_based": 8,
+        "scored_samples": 42,
+        "scored_items": 1,
+        "items": [
+          {
+            "id": "tinyMMLU:dev:0",
+            "tokens": 50,
+            "squared_error": 1.4440304092477874e-06,
+            "reference_energy": 0.041414691193494946,
+            "scored_samples": 42,
+            "completed_boundaries": 6
+          }
+        ],
+        "rejection_reason": null,
+        "eligible": true,
+        "target_met": true,
+        "modeled_steady_window_packed_bytes": 377344
+      },
+      "candidates": [
+        {
+          "bits": 4,
+          "window": 4,
+          "output_relative_mse": 0.0010261941765399383,
+          "squared_error": 4.249951492596438e-05,
+          "reference_energy": 0.041414691193494946,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 4.249951492596438e-05,
+              "reference_energy": 0.041414691193494946,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": false,
+          "modeled_steady_window_packed_bytes": 246016
+        },
+        {
+          "bits": 4,
+          "window": 8,
+          "output_relative_mse": 0.0006787756200832286,
+          "squared_error": 2.811128269541996e-05,
+          "reference_energy": 0.041414691193494946,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 2.811128269541996e-05,
+              "reference_energy": 0.041414691193494946,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311808
+        },
+        {
+          "bits": 6,
+          "window": 4,
+          "output_relative_mse": 5.9245223366302525e-05,
+          "squared_error": 2.45362263040505e-06,
+          "reference_energy": 0.041414691193494946,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 2.45362263040505e-06,
+              "reference_energy": 0.041414691193494946,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311552
+        },
+        {
+          "bits": 6,
+          "window": 8,
+          "output_relative_mse": 3.486758847243567e-05,
+          "squared_error": 1.4440304092477874e-06,
+          "reference_energy": 0.041414691193494946,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 1.4440304092477874e-06,
+              "reference_energy": 0.041414691193494946,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 377344
+        }
+      ],
+      "trace_sha256": "a8bf3d33673f3977a86216c996310ce768540b446b243d9d6d411841ca99ec73",
+      "coverage": {
+        "scored_ids": [
+          "tinyMMLU:dev:0"
+        ],
+        "excluded_items": [],
+        "policy": "all ready examples and same suffix across all eligible candidates; each needs >2*window tokens; state reset per example"
+      }
+    },
+    "16": {
+      "bits": 6,
+      "window": 8,
+      "target_met": true,
+      "objective": "error",
+      "selection": {
+        "bits": 6,
+        "window": 8,
+        "output_relative_mse": 2.051336890634025e-05,
+        "squared_error": 2.146205497410847e-05,
+        "reference_energy": 1.0462472094222903,
+        "score_start_token_zero_based": 8,
+        "scored_samples": 42,
+        "scored_items": 1,
+        "items": [
+          {
+            "id": "tinyMMLU:dev:0",
+            "tokens": 50,
+            "squared_error": 2.146205497410847e-05,
+            "reference_energy": 1.0462472094222903,
+            "scored_samples": 42,
+            "completed_boundaries": 6
+          }
+        ],
+        "rejection_reason": null,
+        "eligible": true,
+        "target_met": true,
+        "modeled_steady_window_packed_bytes": 377344
+      },
+      "candidates": [
+        {
+          "bits": 4,
+          "window": 4,
+          "output_relative_mse": 0.0008578651799506067,
+          "squared_error": 0.0008975390505838732,
+          "reference_energy": 1.0462472094222903,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 0.0008975390505838732,
+              "reference_energy": 1.0462472094222903,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 246016
+        },
+        {
+          "bits": 4,
+          "window": 8,
+          "output_relative_mse": 0.000401798418178848,
+          "squared_error": 0.00042038047376991017,
+          "reference_energy": 1.0462472094222903,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 0.00042038047376991017,
+              "reference_energy": 1.0462472094222903,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311808
+        },
+        {
+          "bits": 6,
+          "window": 4,
+          "output_relative_mse": 4.15603380116938e-05,
+          "squared_error": 4.348238766738177e-05,
+          "reference_energy": 1.0462472094222903,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 4.348238766738177e-05,
+              "reference_energy": 1.0462472094222903,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311552
+        },
+        {
+          "bits": 6,
+          "window": 8,
+          "output_relative_mse": 2.051336890634025e-05,
+          "squared_error": 2.146205497410847e-05,
+          "reference_energy": 1.0462472094222903,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 2.146205497410847e-05,
+              "reference_energy": 1.0462472094222903,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 377344
+        }
+      ],
+      "trace_sha256": "f321f942b4b56ada4c388211e53ecf810330a9457fa76fe13634e1babcc8e5ef",
+      "coverage": {
+        "scored_ids": [
+          "tinyMMLU:dev:0"
+        ],
+        "excluded_items": [],
+        "policy": "all ready examples and same suffix across all eligible candidates; each needs >2*window tokens; state reset per example"
+      }
+    },
+    "17": {
+      "bits": 6,
+      "window": 8,
+      "target_met": true,
+      "objective": "error",
+      "selection": {
+        "bits": 6,
+        "window": 8,
+        "output_relative_mse": 5.78290127232112e-06,
+        "squared_error": 8.412504399757381e-06,
+        "reference_energy": 1.4547203909605742,
+        "score_start_token_zero_based": 8,
+        "scored_samples": 42,
+        "scored_items": 1,
+        "items": [
+          {
+            "id": "tinyMMLU:dev:0",
+            "tokens": 50,
+            "squared_error": 8.412504399757381e-06,
+            "reference_energy": 1.4547203909605742,
+            "scored_samples": 42,
+            "completed_boundaries": 6
+          }
+        ],
+        "rejection_reason": null,
+        "eligible": true,
+        "target_met": true,
+        "modeled_steady_window_packed_bytes": 377344
+      },
+      "candidates": [
+        {
+          "bits": 4,
+          "window": 4,
+          "output_relative_mse": 0.00020935131710469098,
+          "squared_error": 0.0003045476298666472,
+          "reference_energy": 1.4547203909605742,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 0.0003045476298666472,
+              "reference_energy": 1.4547203909605742,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 246016
+        },
+        {
+          "bits": 4,
+          "window": 8,
+          "output_relative_mse": 0.00012504134635314384,
+          "squared_error": 0.00018190019625308196,
+          "reference_energy": 1.4547203909605742,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 0.00018190019625308196,
+              "reference_energy": 1.4547203909605742,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311808
+        },
+        {
+          "bits": 6,
+          "window": 4,
+          "output_relative_mse": 1.2212496998591171e-05,
+          "squared_error": 1.7765768408395388e-05,
+          "reference_energy": 1.4547203909605742,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 1.7765768408395388e-05,
+              "reference_energy": 1.4547203909605742,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311552
+        },
+        {
+          "bits": 6,
+          "window": 8,
+          "output_relative_mse": 5.78290127232112e-06,
+          "squared_error": 8.412504399757381e-06,
+          "reference_energy": 1.4547203909605742,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 8.412504399757381e-06,
+              "reference_energy": 1.4547203909605742,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 377344
+        }
+      ],
+      "trace_sha256": "432509134d0a8d258f86d08d8baf517c95c4dad9c214444c6d45f00b8d24e9a0",
+      "coverage": {
+        "scored_ids": [
+          "tinyMMLU:dev:0"
+        ],
+        "excluded_items": [],
+        "policy": "all ready examples and same suffix across all eligible candidates; each needs >2*window tokens; state reset per example"
+      }
+    },
+    "18": {
+      "bits": 6,
+      "window": 8,
+      "target_met": true,
+      "objective": "error",
+      "selection": {
+        "bits": 6,
+        "window": 8,
+        "output_relative_mse": 1.0975610918830978e-05,
+        "squared_error": 4.589296547408139e-05,
+        "reference_energy": 4.1813586335629225,
+        "score_start_token_zero_based": 8,
+        "scored_samples": 42,
+        "scored_items": 1,
+        "items": [
+          {
+            "id": "tinyMMLU:dev:0",
+            "tokens": 50,
+            "squared_error": 4.589296547408139e-05,
+            "reference_energy": 4.1813586335629225,
+            "scored_samples": 42,
+            "completed_boundaries": 6
+          }
+        ],
+        "rejection_reason": null,
+        "eligible": true,
+        "target_met": true,
+        "modeled_steady_window_packed_bytes": 377344
+      },
+      "candidates": [
+        {
+          "bits": 4,
+          "window": 4,
+          "output_relative_mse": 0.00035105963812346577,
+          "squared_error": 0.001467906248763029,
+          "reference_energy": 4.1813586335629225,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 0.001467906248763029,
+              "reference_energy": 4.1813586335629225,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 246016
+        },
+        {
+          "bits": 4,
+          "window": 8,
+          "output_relative_mse": 0.0001902265755629667,
+          "squared_error": 0.0007954055340633204,
+          "reference_energy": 4.1813586335629225,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 0.0007954055340633204,
+              "reference_energy": 4.1813586335629225,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311808
+        },
+        {
+          "bits": 6,
+          "window": 4,
+          "output_relative_mse": 1.9902428877747447e-05,
+          "squared_error": 8.321919281684131e-05,
+          "reference_energy": 4.1813586335629225,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 8.321919281684131e-05,
+              "reference_energy": 4.1813586335629225,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311552
+        },
+        {
+          "bits": 6,
+          "window": 8,
+          "output_relative_mse": 1.0975610918830978e-05,
+          "squared_error": 4.589296547408139e-05,
+          "reference_energy": 4.1813586335629225,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 4.589296547408139e-05,
+              "reference_energy": 4.1813586335629225,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 377344
+        }
+      ],
+      "trace_sha256": "574e9fa51df17620d2df006e20c77d3c75abfbef4000dafb349d7152b94d7067",
+      "coverage": {
+        "scored_ids": [
+          "tinyMMLU:dev:0"
+        ],
+        "excluded_items": [],
+        "policy": "all ready examples and same suffix across all eligible candidates; each needs >2*window tokens; state reset per example"
+      }
+    },
+    "20": {
+      "bits": 6,
+      "window": 8,
+      "target_met": true,
+      "objective": "error",
+      "selection": {
+        "bits": 6,
+        "window": 8,
+        "output_relative_mse": 1.8304316496851808e-05,
+        "squared_error": 5.796078372100055e-05,
+        "reference_energy": 3.1665090434253216,
+        "score_start_token_zero_based": 8,
+        "scored_samples": 42,
+        "scored_items": 1,
+        "items": [
+          {
+            "id": "tinyMMLU:dev:0",
+            "tokens": 50,
+            "squared_error": 5.796078372100055e-05,
+            "reference_energy": 3.1665090434253216,
+            "scored_samples": 42,
+            "completed_boundaries": 6
+          }
+        ],
+        "rejection_reason": null,
+        "eligible": true,
+        "target_met": true,
+        "modeled_steady_window_packed_bytes": 377344
+      },
+      "candidates": [
+        {
+          "bits": 4,
+          "window": 4,
+          "output_relative_mse": 0.0005092212876388642,
+          "squared_error": 0.0016124538124131504,
+          "reference_energy": 3.1665090434253216,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 0.0016124538124131504,
+              "reference_energy": 3.1665090434253216,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 246016
+        },
+        {
+          "bits": 4,
+          "window": 8,
+          "output_relative_mse": 0.00026660964388005475,
+          "squared_error": 0.0008442218484105979,
+          "reference_energy": 3.1665090434253216,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 0.0008442218484105979,
+              "reference_energy": 3.1665090434253216,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311808
+        },
+        {
+          "bits": 6,
+          "window": 4,
+          "output_relative_mse": 3.58846093818274e-05,
+          "squared_error": 0.0001136289401273416,
+          "reference_energy": 3.1665090434253216,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 0.0001136289401273416,
+              "reference_energy": 3.1665090434253216,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311552
+        },
+        {
+          "bits": 6,
+          "window": 8,
+          "output_relative_mse": 1.8304316496851808e-05,
+          "squared_error": 5.796078372100055e-05,
+          "reference_energy": 3.1665090434253216,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 5.796078372100055e-05,
+              "reference_energy": 3.1665090434253216,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 377344
+        }
+      ],
+      "trace_sha256": "540f43833cf948792c351d36d68c46e023f8a45b09938631a149e0addf25fcb6",
+      "coverage": {
+        "scored_ids": [
+          "tinyMMLU:dev:0"
+        ],
+        "excluded_items": [],
+        "policy": "all ready examples and same suffix across all eligible candidates; each needs >2*window tokens; state reset per example"
+      }
+    },
+    "21": {
+      "bits": 6,
+      "window": 8,
+      "target_met": true,
+      "objective": "error",
+      "selection": {
+        "bits": 6,
+        "window": 8,
+        "output_relative_mse": 1.1064145875006864e-05,
+        "squared_error": 3.567115299318857e-05,
+        "reference_energy": 3.2240313347429037,
+        "score_start_token_zero_based": 8,
+        "scored_samples": 42,
+        "scored_items": 1,
+        "items": [
+          {
+            "id": "tinyMMLU:dev:0",
+            "tokens": 50,
+            "squared_error": 3.567115299318857e-05,
+            "reference_energy": 3.2240313347429037,
+            "scored_samples": 42,
+            "completed_boundaries": 6
+          }
+        ],
+        "rejection_reason": null,
+        "eligible": true,
+        "target_met": true,
+        "modeled_steady_window_packed_bytes": 377344
+      },
+      "candidates": [
+        {
+          "bits": 4,
+          "window": 4,
+          "output_relative_mse": 0.0005738491378884195,
+          "squared_error": 0.0018501076019674656,
+          "reference_energy": 3.2240313347429037,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 0.0018501076019674656,
+              "reference_energy": 3.2240313347429037,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 246016
+        },
+        {
+          "bits": 4,
+          "window": 8,
+          "output_relative_mse": 0.00016728752810906927,
+          "squared_error": 0.0005393402325353236,
+          "reference_energy": 3.2240313347429037,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 0.0005393402325353236,
+              "reference_energy": 3.2240313347429037,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311808
+        },
+        {
+          "bits": 6,
+          "window": 4,
+          "output_relative_mse": 1.3378931302273287e-05,
+          "squared_error": 4.313409374390176e-05,
+          "reference_energy": 3.2240313347429037,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 4.313409374390176e-05,
+              "reference_energy": 3.2240313347429037,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311552
+        },
+        {
+          "bits": 6,
+          "window": 8,
+          "output_relative_mse": 1.1064145875006864e-05,
+          "squared_error": 3.567115299318857e-05,
+          "reference_energy": 3.2240313347429037,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 3.567115299318857e-05,
+              "reference_energy": 3.2240313347429037,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 377344
+        }
+      ],
+      "trace_sha256": "81c68046b4f88343a292d05b1ca0fac2ed5b037ee4d2d32f3902d7425804fa93",
+      "coverage": {
+        "scored_ids": [
+          "tinyMMLU:dev:0"
+        ],
+        "excluded_items": [],
+        "policy": "all ready examples and same suffix across all eligible candidates; each needs >2*window tokens; state reset per example"
+      }
+    },
+    "22": {
+      "bits": 6,
+      "window": 8,
+      "target_met": true,
+      "objective": "error",
+      "selection": {
+        "bits": 6,
+        "window": 8,
+        "output_relative_mse": 1.8062999105316706e-05,
+        "squared_error": 5.698702530310129e-06,
+        "reference_energy": 0.31549038435332477,
+        "score_start_token_zero_based": 8,
+        "scored_samples": 42,
+        "scored_items": 1,
+        "items": [
+          {
+            "id": "tinyMMLU:dev:0",
+            "tokens": 50,
+            "squared_error": 5.698702530310129e-06,
+            "reference_energy": 0.31549038435332477,
+            "scored_samples": 42,
+            "completed_boundaries": 6
+          }
+        ],
+        "rejection_reason": null,
+        "eligible": true,
+        "target_met": true,
+        "modeled_steady_window_packed_bytes": 377344
+      },
+      "candidates": [
+        {
+          "bits": 4,
+          "window": 4,
+          "output_relative_mse": 0.0006752823727817158,
+          "squared_error": 0.00021304509533592864,
+          "reference_energy": 0.31549038435332477,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 0.00021304509533592864,
+              "reference_energy": 0.31549038435332477,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 246016
+        },
+        {
+          "bits": 4,
+          "window": 8,
+          "output_relative_mse": 0.00036267120812258753,
+          "squared_error": 0.00011441927884447978,
+          "reference_energy": 0.31549038435332477,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 0.00011441927884447978,
+              "reference_energy": 0.31549038435332477,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311808
+        },
+        {
+          "bits": 6,
+          "window": 4,
+          "output_relative_mse": 3.784099081976248e-05,
+          "squared_error": 1.19384687380375e-05,
+          "reference_energy": 0.31549038435332477,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 1.19384687380375e-05,
+              "reference_energy": 0.31549038435332477,
+              "scored_samples": 42,
+              "completed_boundaries": 12
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 311552
+        },
+        {
+          "bits": 6,
+          "window": 8,
+          "output_relative_mse": 1.8062999105316706e-05,
+          "squared_error": 5.698702530310129e-06,
+          "reference_energy": 0.31549038435332477,
+          "score_start_token_zero_based": 8,
+          "scored_samples": 42,
+          "scored_items": 1,
+          "items": [
+            {
+              "id": "tinyMMLU:dev:0",
+              "tokens": 50,
+              "squared_error": 5.698702530310129e-06,
+              "reference_energy": 0.31549038435332477,
+              "scored_samples": 42,
+              "completed_boundaries": 6
+            }
+          ],
+          "rejection_reason": null,
+          "eligible": true,
+          "target_met": true,
+          "modeled_steady_window_packed_bytes": 377344
+        }
+      ],
+      "trace_sha256": "deb5cf96660cd47e37ae337eeb54c831991d7d7135c74c6f75185c6f3224ef10",
+      "coverage": {
+        "scored_ids": [
+          "tinyMMLU:dev:0"
+        ],
+        "excluded_items": [],
+        "policy": "all ready examples and same suffix across all eligible candidates; each needs >2*window tokens; state reset per example"
+      }
+    }
+  }
+}

@@ -1,5 +1,10 @@
 # Validation — 2026-11-28
 
+Historical evidence: these measurements predate the global fixed-16 buffer cap.
+They used online or unconstrained offline selection as identified below and must
+not be relabeled as budgeted results. New budget profiles/reports carry explicit
+`budget` metadata and separately solved per-mode allocations.
+
 This file records the **historical online-controller implementation** before the
 fixed-per-layer correction. In the commands/results below, old `dynamic-window`
 and `mixed-precision` names meant what are now `--online-window` and

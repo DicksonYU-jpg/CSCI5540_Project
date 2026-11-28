@@ -1,5 +1,10 @@
 # Fixed per-layer validation — 2026-11-28
 
+Historical evidence: these measurements predate the global fixed-16 buffer cap.
+They used online or unconstrained offline selection as identified below and must
+not be relabeled as budgeted results. New budget profiles/reports carry explicit
+`budget` metadata and separately solved per-mode allocations.
+
 This is the corrected offline method: every linear-attention layer receives a
 fixed `(bits, window)` pair. No choice changes while processing tokens. Historical
 online-controller measurements are preserved separately in [VALIDATION.md](VALIDATION.md).

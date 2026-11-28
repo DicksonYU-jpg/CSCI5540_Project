@@ -56,6 +56,10 @@ def validate_profile(profile, identity, signature):
     calibration=profile.get('calibration')
     if not isinstance(calibration,dict) or not isinstance(calibration.get('token_ids_sha256'),str):
         raise ValueError('Layer-policy is missing calibration provenance')
+    from .budget import validate_budget
+    if profile.get('selection',{}).get('objective')=='budget' and 'budget' not in profile:
+        raise ValueError('Budget-selected profile is missing its budget metadata')
+    validate_budget(profile,signature)
     return profile
 
 
@@ -68,11 +72,14 @@ def resolve_policy(base, layer_ids, profile=None, dynamic_window=False, mixed_pr
         raise ValueError('--dynamic-window/--mixed-precision require --layer-policy; run scripts/calibrate_leapquant.py first')
     if profile is not None and (base.online_window or base.online_precision):
         raise ValueError('Offline layer policies cannot be combined with --online-window/--online-precision')
+    from .budget import selected_budget
+    budget_report=selected_budget(profile,base,dynamic_window,mixed_precision) if profile else None
+    allocation=budget_report['layers'] if budget_report and budget_report['constrained'] else None
     resolved={}
     for idx in layer_ids:
         entry=profile['layers'][str(idx)] if profile else {}
-        p=entry['window'] if dynamic_window else base.window
-        b=entry['bits'] if mixed_precision else base.bits
+        p=allocation[str(idx)]['window'] if allocation else entry['window'] if dynamic_window else base.window
+        b=allocation[str(idx)]['bits'] if allocation else entry['bits'] if mixed_precision else base.bits
         resolved[int(idx)]=replace(base,bits=b,window=p,min_window=min(base.min_window,p),max_window=max(base.max_window,p))
     return resolved
 
@@ -87,7 +94,11 @@ def prepare_policy(args, model, ids, base):
         raise ValueError('Layer-policy compensator count or representation format differs; use the calibration setting or recalibrate')
     resolved=resolve_policy(base,signature['linear_layers'],profile,args.dynamic_window,args.mixed_precision)
     reused=bool(profile and profile['calibration']['token_ids_sha256']==token_hash(ids))
-    report=dict(mode='offline-fixed-per-layer' if profile else ('online-experiment' if base.online_window or base.online_precision else 'fixed-global'),
+    from .benchmarks import check_calibration_overlap
+    overlap=check_calibration_overlap(profile['calibration'],getattr(args,'corpus',None)) if profile else dict(checked=False,warning='No calibration profile')
+    from .budget import selected_budget
+    budget_report=selected_budget(profile,base,args.dynamic_window,args.mixed_precision) if profile else dict(constrained=False,note='No profile')
+    report=dict(budget=budget_report,overlap_check=overlap,mode='offline-fixed-per-layer' if profile else ('online-experiment' if base.online_window or base.online_precision else 'fixed-global'),
                 profile_path=args.layer_policy, dynamic_window=args.dynamic_window,mixed_precision=args.mixed_precision,
                 calibration_input_reused=reused,
                 effective_layers={str(i):asdict(c) for i,c in resolved.items()})

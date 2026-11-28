@@ -13,115 +13,188 @@ sizes across layers; it does not change a layer's window during decoding.
 `--layer-policy`. A profile may legitimately select the same pair in every layer.
 Online switching exists only as a separate explicitly named experiment below.
 
-## Calibrate, then evaluate on held-out text
+## Benchmark calibration and evaluation
 
-From the repository root, in a fresh Python 3.12 environment:
+The archive under `benchmark_artifacts/` contains preparation scripts and logs,
+**not the datasets themselves**. It is used only as reference; no archive code is
+executed. Download the pinned native parquet sources first (or let the loader
+cache them automatically):
 
 ```bash
-pip install -r leapquant/requirements.txt
-python scripts/calibrate_leapquant.py --model Qwen/Qwen3.5-0.8B-Base --max-tokens 128 --output output/leapquant/layer-policy.json
+python scripts/prepare_leapquant_benchmarks.py --root output/leapquant/benchmarks
 ```
 
-Create a separate toy held-out input (the calibration default is a different
-paragraph). These two toy inputs test mechanics only; use separate representative
-real corpora for actual experiments:
+Sources are `tinyBenchmarks/tinyMMLU` at
+`cd6a8ee9e1e6f3f18f683535f6c096c386a85da3` (285 dev / 100 test) and
+`tinyBenchmarks/tinyGSM8k` at `b870449ed96ee3e308748b550908332450ec4098`
+(7473 train / 100 test). `--dataset-root` reads these prepared copies and checks
+manifest identity, file hashes and counts. Neither old logs nor Qwen3 results
+are reused as Qwen3.5 measurements.
+
+For a short first run, calibrate on separate dev examples and evaluate test
+examples. These are **pilots**, not full-benchmark accuracy estimates:
 
 ```bash
-python - <<'PYTHON'
-import json
-from pathlib import Path
-from transformers import AutoTokenizer
-tokenizer = AutoTokenizer.from_pretrained("Qwen/Qwen3.5-0.8B-Base")
-text = "A library keeps books on shelves. Readers find a title, borrow it, and return it later. " * 32
-path = Path("output/leapquant/heldout-ids.json")
-path.parent.mkdir(parents=True, exist_ok=True)
-path.write_text(json.dumps(tokenizer.encode(text)))
-print(path)
-PYTHON
+python scripts/calibrate_leapquant.py --device cuda --benchmark tinyMMLU --dataset-root output/leapquant/benchmarks --examples 8 --max-tokens 128 --candidate-bits 4 6 8 --candidate-windows 4 8 16 32 --selection-objective budget --budget-window 16 --budget-scope buffer --output output/leapquant/mmlu-policy.json
+python scripts/evaluate_leapquant.py --device cuda --benchmark tinyMMLU --dataset-root output/leapquant/benchmarks --layer-policy output/leapquant/mmlu-policy.json --examples 8 --max-tokens 512 --output output/leapquant/mmlu-pilot.json
 ```
 
+For all 100 pinned tinyMMLU questions with the current Qwen3.5-0.8B tokenizer,
+raw prompts span 31–986 tokens; three exceed 512. The following cap fits those
+complete prompts plus label continuations:
+
 ```bash
-python scripts/diagnose_leapquant.py --model Qwen/Qwen3.5-0.8B-Base --layer-policy output/leapquant/layer-policy.json --tokens-file output/leapquant/heldout-ids.json --max-tokens 128 --output output/leapquant/heldout.json
+python scripts/evaluate_leapquant.py --device cuda --benchmark tinyMMLU --dataset-root output/leapquant/benchmarks --layer-policy output/leapquant/mmlu-policy.json --examples 100 --max-tokens 1024 --output output/leapquant/mmlu-full100.json
 ```
 
-Use a real calibration corpus via `--text` or `--tokens-file ids.json`; the default
-repeated paragraph is only a mechanics example. `--max-tokens` caps input tokens,
-it does not generate or pad them. Calibration requires more than twice a
-candidate's window length for that candidate to be eligible. The default
-128-token cap can cover all default candidates if the supplied text is long enough.
-The toy held-out input is sufficiently long for the example but has no benchmark validity.
+Other tokenizers/checkpoints may need different caps; inspect skip counts.
+`--offset` selects a reproducible source-row subset for smoke testing. Always
+inspect skipped/failed counts. Increasing the cap raises runtime and CPU logits
+storage; this reference retains FP32 prompt logits for numerical comparisons
+(1024 × 248320 logits alone occupy about 0.95 GiB before metric temporaries).
 
-For a download-free mechanics check with separate input RNG seeds:
+Each example starts with a **fresh recurrent state and native cache**; examples
+are never concatenated. Calibration defaults to dev for MMLU and train for GSM;
+evaluation defaults to test. Prompt protocol is **raw zero-shot question, MMLU
+choices and `Answer:`**, without the gold answer or the official
+`input_formatted` five-shot demonstrations. Scores therefore are not the archived
+five-shot protocol's scores. Calibration can explicitly cap each prompt prefix;
+original/actual lengths and truncation are recorded. Evaluation never truncates
+a question to score it: overlength items are skipped and counted.
+
+Profiles record dataset revision/split, IDs, file/question/prompt/token hashes,
+per-item coverage and reset semantics. Evaluation rejects profiles calibrated on
+test or exact normalized calibration/test question overlap. Shared first-128-char
+prefixes are reported as template-similarity warnings, **not** automatically
+rejected: moral-scenario questions can share boilerplate but differ in content.
+This is a practical leakage check, not proof of zero semantic overlap.
+
+The evaluation command runs native FP32 plus all four **fixed** profile
+ablations: global/global, layer windows only, layer bits only, and both. For
+MMLU, it reports actual answer accuracy by scoring leading-space A-D
+continuations and selecting maximum summed loglikelihood. Every continuation is
+tokenized against the full prompt and its boundary verified. Single-token labels
+reuse one prompt forward per variant; multi-token labels use independent reruns
+and sum every label-token log probability. No gold label enters a prompt/cache.
+For GSM8k this implementation measures **prompt fidelity only**; generation and
+numeric-answer grading are not implemented and GSM accuracy is explicitly absent.
+
+Outputs provide:
+
+- `summary.*`: planned/completed/failed/skipped counts, accuracy among scored
+  answers and conservative correct/planned, token-weighted prompt KL and NLL.
+  Missing/failed answers are not silently removed from the planned denominator.
+- `summary.*.state_storage`: mean/min/max end-of-example recurrent state plus
+  pending buffer snapshots and native-payload/mean ratios. Actual int8 containers
+  and hypothetical packed bytes are separate; these are not GPU peaks, full-model
+  memory or throughput measurements.
+- `records[].variants.*`: each independent example's metrics, label scores,
+  prediction/gold (output only), per-layer settings/events and storage.
+- `.items.jsonl` per-example and `.progress.jsonl` per-variant checkpoints, plus
+  flushed progress messages. Choose a fresh output path; files are never silently
+  overwritten or automatically resumed.
+
+To measure controlled local quantization errors on the same benchmark:
 
 ```bash
-python scripts/calibrate_leapquant.py --tiny --max-tokens 40 --candidate-windows 2 4 8 --compensators 0 --data-seed 1 --output output/leapquant/tiny-policy.json
+python scripts/diagnose_leapquant.py --device cuda --benchmark tinyMMLU --dataset-root output/leapquant/benchmarks --layer-policy output/leapquant/mmlu-policy.json --examples 8 --max-tokens 512 --windows 4 8 16 32 --output output/leapquant/mmlu-diagnostics.json
+```
+
+Benchmark diagnosis includes the same per-case evaluation and stores isolated
+layer probes under `controlled_probes.<item-id>.layers`. `run_leapquant.py` also
+defaults to benchmark data, but evaluates only native and the one selected switch
+combination. Real calibrate/run/diagnose default to tinyMMLU; `--text` and
+`--tokens-file` are **explicit mechanics overrides**, not benchmark accuracy.
+
+## Explicit mechanics-only inputs
+
+```bash
+python scripts/calibrate_leapquant.py --tiny --max-tokens 40 --candidate-windows 2 4 8 --compensators 0 --data-seed 1 --selection-objective budget --budget-window 16 --budget-scope buffer --output output/leapquant/tiny-policy.json
 python scripts/diagnose_leapquant.py --tiny --max-tokens 40 --windows 2 4 8 --compensators 0 --data-seed 2 --layer-policy output/leapquant/tiny-policy.json --output output/leapquant/tiny-heldout.json
 ```
 
-`--tiny` uses a random three-layer hybrid (two linear, one full attention); it is
-not quality evidence. `--seed` initializes model weights, while `--data-seed`
-changes only tiny input tokens. Real-model token input comes from the supplied
-text/IDs. Hub config, weights and tokenizer use the same resolved revision.
-Local model directories are identified by path plus configuration hash; this does
-not verify that their weights are unchanged.
+Tiny uses random weights and separate model/data seeds and cannot establish
+quality. Explicit real text can be passed with `--text "..."`; no repeated toy
+paragraph is silently substituted. Explicit text/token profiles report weaker
+content-separation guarantees and cannot be used for benchmark evaluation without
+benchmark calibration provenance. Model Hub revisions are resolved and pinned for
+config/weights/tokenizer loading. Local directories use path/config hashes, which
+do not verify unchanged weights.
 
-To run one ablation at a time, pass the same profile and held-out input to each:
+## Global fixed-16 buffer budget (primary method)
 
-```bash
-# fixed global window / fixed global bits
-python scripts/run_leapquant.py --layer-policy output/leapquant/layer-policy.json --tokens-file output/leapquant/heldout-ids.json --bits 4 --window 16 --output output/leapquant/fixed.json
-# fixed per-layer windows / fixed global bits
-python scripts/run_leapquant.py --layer-policy output/leapquant/layer-policy.json --tokens-file output/leapquant/heldout-ids.json --bits 4 --window 16 --dynamic-window --output output/leapquant/layer-windows.json
-# fixed global window / fixed per-layer bits
-python scripts/run_leapquant.py --layer-policy output/leapquant/layer-policy.json --tokens-file output/leapquant/heldout-ids.json --bits 4 --window 16 --mixed-precision --output output/leapquant/layer-bits.json
-# both fixed per-layer settings
-python scripts/run_leapquant.py --layer-policy output/leapquant/layer-policy.json --tokens-file output/leapquant/heldout-ids.json --bits 4 --window 16 --dynamic-window --mixed-precision --output output/leapquant/layer-both.json
-```
+The primary/default `--selection-objective budget --budget-scope buffer` constrains
+**total high-precision update-buffer capacity across all linear layers** to the
+uniform reference `--budget-window 16`. `--budget-bits` defaults to `--bits` and
+identifies the fixed comparison baseline; bit widths are **not charged** to this
+buffer-only cap. Precision-only can therefore select 6/8-bit at every layer while
+using exactly the fixed-16 buffer. This does not promise equal total state bytes,
+GPU VRAM or runtime across variants.
 
-These command examples use the separate toy token file; replace it with your real
-held-out data consistently. The JSON records calibration token hash reuse in
-`policy.calibration_input_reused`; reuse is explicitly visible rather than silently
-recalibrating on evaluation inputs. Each layer's resolved config is saved in
-`policy.effective_layers` and `layers.*.effective_config`.
+For batch=1, layer l's buffer cost is `4*H_l*(1+dk_l+dv_l)*p_l` bytes. Sum these
+costs and require them <= the sum with every `p_l=16`. This is a global weighted
+limit, **not** a per-layer `p<=16` clamp. A layer may use 32 if shorter windows in
+other layers pay for it. A simple average of p is valid only for equal shapes.
 
-Defaults use FP32 CPU arithmetic and four CPU threads. Use `--device cuda` on a
-compatible GPU. `run_leapquant.py` compares native FP32 and the chosen fixed policy
-on identical input token IDs, reporting logits KL, top-1 agreement, teacher-forced
-NLL, pending updates and state storage. This is not free-generation/task accuracy.
-Near-zero FP32 KL can be slightly negative from numerical cancellation.
+Calibration saves the same candidate measurements, then solves four separate
+multiple-choice knapsack allocations with exact sparse Pareto DP:
 
-## Offline selection and independent switches
+- Fixed/fixed: reference bits and window in every layer.
+- Layer windows only: reference bits, choose each layer's window.
+- Layer bits only: reference window, choose each layer's bits.
+- Both: choose each layer's bits and window.
 
-The calibrator captures exact frozen Q/K/V/decay/beta inputs per layer and sweeps
-`--candidate-bits` (default 4/6/8) and `--candidate-windows` (default 4/8/16/32).
-Every eligible candidate has two completed boundaries plus a later readout. All
-candidates are scored on the **same suffix**, beginning at the largest eligible
-window. Error is total squared output deviation divided by reference output
-energy, not an average diluted by pre-boundary zero errors.
+Each minimizes the sum of measured layer output-relative-MSE proxies under the
+**same** buffer limit. Tie handling is deterministic. It is optimal only for this
+measured grid/additive proxy, not benchmark accuracy, latency or GPU peaks.
+`--max-output-relative-mse`/`target_met` remain diagnostic in budget mode; the
+resource cap is hard, but that error threshold is not another hard constraint.
 
-For each layer, among candidates meeting `--max-output-relative-mse` (default
-1e-3), select the smallest modeled steady-window packed-memory cost. This proxy
-includes a hypothetically packed residual, FP32 scales/smoothing/compensators and
-a full FP32 update buffer. It excludes the initial dense zero state, temporary
-reconstructions/SVD workspaces, native caches, weights and allocator overhead.
-Actual 4/6-bit containers are still int8; the proxy is neither allocated VRAM nor
-hardware latency. If no candidate meets the error target, select minimum measured
-error and record `target_met=false`. Ineligible candidates retain their rejection
-reason. Full candidate evidence is saved in the profile.
+The reference pair is automatically added to the measured grid if missing. Every
+calibration example must have **more than 2*reference_window tokens**; otherwise
+calibration fails with instructions rather than inventing reference evidence or
+dropping its coverage requirement. Every candidate is measured on identical
+per-example coverage. Infeasible allocations fail without relaxing the cap.
 
-The profile stores schema version, checkpoint identity/revision, model shape and
-linear layer IDs, rank, calibration hashes and settings. Evaluation rejects
-incompatible profiles, missing linear layers, extra/full-attention IDs, or changed
-compensator counts. This is independent per-layer selection, **without a global
-memory budget or a claim of optimal end-to-end accuracy/latency**.
+Profiles record `budget.reference_*`, `budget.limit_bytes`, and
+`budget.allocations.{fixed,window,precision,joint}` with used/remaining bytes,
+ratios, both buffer/state costs and error totals. Runtime selects the mode's
+**whole allocation**, not independent parts of the joint result. It recomputes
+all costs from actual model shapes and rank before inference, rejects modified
+or over-budget allocations, and requires global `--bits`/`--window` to match the
+profile reference baseline. `policy.budget` and `budget_variants` expose these
+preflight checks in evaluation reports.
 
-With neither switch, `--bits`/`--window` apply globally. `--dynamic-window` takes
-only profile windows; `--mixed-precision` takes only profile bits. Both take both.
-Those single-switch ablations use the jointly selected profile components; they
-are not independently reoptimized and need not meet the calibration threshold.
-Frozen-layer calibration excludes interlayer feedback, so even the combined
-policy requires held-out full-model evaluation. Mixed precision can select below
-the global `--bits` value because its choices come from the explicit candidate set.
+Optional `--budget-scope state` instead charges the existing **hypothetical
+packed steady-window state+buffer** proxy, including metadata/compensators. Until
+codes are packed, it is not allocated memory. Both scopes exclude initial dense
+zero state, temporary reconstructions/SVD, native caches/weights and allocator/GPU
+peaks. Buffer-only is the user's requested/main comparison. `--selection-objective
+memory` or `error` remain explicitly **unconstrained legacy** modes and reject
+budget flags; old profiles remain labeled unconstrained, never retroactively
+claimed to meet the new cap.
+
+## Candidate measurements and legacy modes
+
+The calibrator captures frozen exact layer inputs on independent examples. An
+eligible candidate needs two completed boundaries plus a later readout in EVERY
+ready example. All candidates use the same examples and same per-example suffix,
+beginning at the largest eligible window. Profiles save full candidate errors,
+coverage, dataset/shape/rank provenance and the selection objective.
+
+Explicit legacy `memory` chooses the smallest modeled packed state+buffer cost
+meeting the local error threshold (else least error); `error` chooses least error
+then modeled cost. Neither has a global budget. Memory selection can shorten
+windows and worsen quality; error selection can spend more resources. Historical
+measurements of these methods are not fixed-16-budget comparisons.
+
+Main switches remain independent: neither chooses the fixed reference mode;
+`--dynamic-window` selects the window-only allocation, `--mixed-precision` the
+precision-only allocation, and both the joint allocation. These are fixed
+per-layer settings throughout decoding, never online changes. For legacy profiles
+only, the old component-composition behavior is preserved and explicitly reported
+unconstrained. Frozen-layer measurements exclude interlayer/autoregressive
+feedback; held-out full-model evaluation is still required.
 
 ## Separate online experiment
 
@@ -129,7 +202,7 @@ Only `--online-window` / `--online-precision` change settings during decoding.
 They cannot be combined with `--layer-policy` or the main per-layer switches.
 
 ```bash
-python scripts/run_leapquant.py --bits 4 --window 16 --online-window --online-precision --output output/leapquant/online.json
+python scripts/run_leapquant.py --text "Explicit mechanics input with enough tokens for multiple windows goes here." --bits 4 --window 16 --online-window --online-precision --output output/leapquant/online.json
 ```
 
 Online precision picks the lowest candidate at least as high as `--bits` meeting
@@ -202,7 +275,7 @@ checkpoint revision, settings and boundary history.
 at multiple window sizes, persistence of injected quantization error, storage
 accounting, both independent switches, exception cleanup, and native HF logits
 parity on a tiny hybrid model. Test and real-checkpoint smoke outcomes are recorded
-in [fixed-policy validation](VALIDATION_LAYERWISE.md); these are implementation checks, not a claim
+in [buffer-budget validation](VALIDATION_BUFFER_BUDGET.md); these are implementation checks, not a claim
 that 4-bit accuracy is restored.
 
 Only eager, unpadded, batch=1, single-token text inference is supported. The adapter

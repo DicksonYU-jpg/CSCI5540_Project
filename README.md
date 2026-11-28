@@ -44,6 +44,8 @@ reference implementation, not fused KIVI CUDA kernels or a speedup claim.
 ### LeapQuant recurrent-state experiment
 
 `leapquant/` provides a Qwen3.5 numerical reference with independently switchable
-offline-calibrated fixed per-layer window sizes and mixed 4/6/8-bit state precision, plus controlled one-shot
-and repeated-quantization diagnostics. It leaves weights and full-attention KV
+globally buffer-budgeted, offline-calibrated fixed per-layer window sizes and mixed 4/6/8-bit state precision, plus controlled one-shot
+and repeated-quantization diagnostics and separate tinyMMLU/tinyGSM8k benchmark
+calibration/evaluation. tinyMMLU reports raw zero-shot label-likelihood accuracy;
+tinyGSM8k currently reports prompt fidelity only. It leaves weights and full-attention KV
 unchanged. See [usage, measurement and limitations](leapquant/README.md).
