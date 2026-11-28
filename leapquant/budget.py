@@ -49,7 +49,17 @@ def reference_budget(signature,rank,bits=4,window=16,scope='buffer',precision_bi
     return result
 
 
-def candidate_options(layers,signature,rank,mode,reference_bits,reference_window):
+def objective_spec(error_model='empirical',theory_min_snr=10.0):
+    if error_model not in ('empirical','theoretical'):raise ValueError('error-model must be empirical or theoretical')
+    if error_model=='theoretical':
+        if type(theory_min_snr) not in (int,float) or not math.isfinite(theory_min_snr) or theory_min_snr<=0:raise ValueError('theory-min-snr must be positive and finite')
+        return dict(error_model=error_model,theory_min_snr=float(theory_min_snr),score_units='absolute channel state-error energy proxy',
+                    theory='PDF section1.3 Eq22 calibrated channelwise surrogate; no certified guarantee')
+    return dict(error_model=error_model,score_units='relative empirical layer output MSE')
+
+
+def candidate_options(layers,signature,rank,mode,reference_bits,reference_window,error_model='empirical',theory_min_snr=10.0):
+    objective_spec(error_model,theory_min_snr)
     if mode not in MODES:raise ValueError('Unknown allocation mode')
     if set(layers)!=set(signature['linear_layers']):raise ValueError('Measured candidates must cover exactly the model linear layers')
     options={}
@@ -57,6 +67,17 @@ def candidate_options(layers,signature,rank,mode,reference_bits,reference_window
         entries=[];seen=set()
         if not isinstance(layers[idx],dict) or not isinstance(layers[idx].get('candidates'),list):
             raise ValueError('Every layer must provide its measured candidate array')
+        if error_model=='theoretical':
+            from .theory import validate_estimates,candidate_metrics
+            estimates=validate_estimates(layers[idx].get('theory'),[signature['linear_layers'][idx]['num_value_heads'],signature['linear_layers'][idx]['key_dim']])
+            eligible=[c for c in layers[idx]['candidates'] if isinstance(c,dict) and c.get('eligible')]
+            if (set(estimates['noise_by_bits'])!={str(c.get('bits')) for c in eligible}
+                    or set(estimates['window_signal_energy'])!={str(c.get('window')) for c in eligible}):
+                raise ValueError('Theoretical noise/window measurements differ from eligible candidate grid')
+            if estimates.get('quantizer')!={'format':'symmetric-row-smoothed-svd-fp32-v1','compensators':rank,
+                'error':'compress(exact_state,b,rank).restore()-exact_state; sum over value channels, mean over common samples'}:
+                raise ValueError('Theoretical estimates use a different quantizer format or compensator count')
+        baseline_rejection=None
         for c in layers[idx]['candidates']:
             if not isinstance(c,dict):raise ValueError('Candidate entries must be objects')
             if not c.get('eligible'):continue
@@ -69,9 +90,18 @@ def candidate_options(layers,signature,rank,mode,reference_bits,reference_window
             error=c.get('output_relative_mse')
             if type(error) not in (float,int) or not math.isfinite(error) or error<0:
                 raise ValueError('Eligible candidate errors must be finite and nonnegative')
+            if error_model=='theoretical':
+                metrics=candidate_metrics(estimates,b,p,theory_min_snr)
+                if c.get('theoretical')!=metrics:raise ValueError('Theoretical candidate score/SNR differs from recomputed channel estimates')
+                if not metrics['feasible']:
+                    if (b,p)==(reference_bits,reference_window):baseline_rejection=f"{metrics['rejection_reason']}; layer_snr={metrics['layer_snr']}, observed_min_snr={metrics['observed_min_snr']} (channel diagnostic), threshold={theory_min_snr}"
+                    continue
+                error=metrics['score']
             if mode in ('fixed','window') and b!=reference_bits:continue
             if mode in ('fixed','precision') and p!=reference_window:continue
             entries.append(dict(bits=b,window=p,error=float(error),costs=resources))
+        if not entries and mode=='fixed' and baseline_rejection:
+            raise ValueError(f'Theoretical fixed baseline b={reference_bits}, p={reference_window} is infeasible for layer {idx}: {baseline_rejection}. Choose a deliberately different SNR threshold/reference or use --error-model empirical; no condition was relaxed')
         if not entries:raise ValueError(f'No eligible candidates for layer {idx}, mode {mode}; measure the reference pair with sufficient per-example coverage')
         options[idx]=sorted(entries,key=lambda c:(c['bits'],c['window'],c['error']))
     return options
@@ -164,7 +194,7 @@ def solve_mckp_two(options,buffer_limit,precision_limit):
     return {idx:dict(bits=p[0],window=p[1]) for idx,p in zip(ordered,path)},cost,float(error)
 
 
-def allocation_report(allocation,options,scope,limit,precision_budget=None):
+def allocation_report(allocation,options,scope,limit,precision_budget=None,error_model='empirical'):
     selected={idx:next(c for c in options[idx] if (c['bits'],c['window'])==(entry['bits'],entry['window'])) for idx,entry in sorted(allocation.items(),key=lambda item:int(item[0]))}
     totals={name:sum(c['costs'][name] for c in selected.values()) for name in ('state','buffer')}
     used=totals[scope]
@@ -183,20 +213,21 @@ def allocation_report(allocation,options,scope,limit,precision_budget=None):
     return dict(precision=precision,layers=allocation,used_bytes=used,remaining_bytes=limit-used,used_over_limit=used/limit,
         costs=totals,error_proxy_sum=math.fsum(c['error'] for c in selected.values()),
         layer_weights={idx:1.0 for idx in allocation},
-        error_proxy='sum of independently measured per-layer output-relative-MSE values; not end-to-end accuracy')
+        error_proxy=('sum of channelwise sigma_q^2/(1-rho_eff^(2p)); absolute state-error energy surrogate, not certified or end-to-end accuracy' if error_model=='theoretical' else 'sum of independently measured per-layer output-relative-MSE values; not end-to-end accuracy'))
 
 
-def allocate_budget(layers,signature,rank,bits=4,window=16,scope='buffer',precision_bits=None):
+def allocate_budget(layers,signature,rank,bits=4,window=16,scope='buffer',precision_bits=None,error_model='empirical',theory_min_snr=10.0):
     """Reusable on saved measured candidate arrays. Never invent missing reference data."""
     budget=reference_budget(signature,rank,bits,window,scope,precision_bits)
+    budget['objective']=objective_spec(error_model,theory_min_snr)
     modes={}
     for mode in MODES:
-        options=candidate_options(layers,signature,rank,mode,bits,window)
+        options=candidate_options(layers,signature,rank,mode,bits,window,error_model,theory_min_snr)
         if precision_bits is None:
             allocation,_,_=solve_mckp(options,scope,budget['limit_bytes'])
         else:
             allocation,_,_=solve_mckp_two(options,budget['limit_bytes'],budget['precision']['limit_bit_units'])
-        modes[mode]=allocation_report(allocation,options,scope,budget['limit_bytes'],budget.get('precision'))
+        modes[mode]=allocation_report(allocation,options,scope,budget['limit_bytes'],budget.get('precision'),error_model)
     budget.update(allocations=modes,solver='exact sparse Pareto MCKP; independent buffer bytes + precision bit-units with Fenwick dominance pruning' if precision_bits is not None else 'exact Pareto sparse MCKP; one legacy resource cap',
                   solver_optimality='only for the supplied measured grid and additive proxy, not benchmark accuracy or GPU latency')
     return budget
@@ -222,17 +253,26 @@ def validate_budget(profile,signature):
         if budget.get(key)!=expected[key]:raise ValueError(f'Budget {key} does not match recomputed reference costs')
     if not isinstance(budget.get('allocations'),dict) or set(budget['allocations'])!=set(MODES):
         raise ValueError('Budget profile must contain fixed/window/precision/joint allocations')
+    objective=budget.get('objective',objective_spec())
+    if not isinstance(objective,dict) or objective!=objective_spec(objective.get('error_model'),objective.get('theory_min_snr',10.0)):
+        raise ValueError('Malformed budget error-model metadata')
+    if profile.get('selection',{}).get('error_model',objective['error_model'])!=objective['error_model']:
+        raise ValueError('Profile selection error-model differs from budget objective')
+    if objective['error_model']=='theoretical' and profile.get('selection',{}).get('theory_min_snr')!=objective['theory_min_snr']:
+        raise ValueError('Profile selection theory-min-snr differs from budget objective')
     for mode in MODES:
         entry=budget['allocations'][mode]
         if not isinstance(entry,dict) or not isinstance(entry.get('layers'),dict) or set(entry['layers'])!=set(signature['linear_layers']):
             raise ValueError('Allocation must cover exactly all model linear layers')
         options=candidate_options(profile['layers'],signature,profile['representation']['compensators'],mode,
-                                  budget['reference_bits'],budget['reference_window'])
+                                  budget['reference_bits'],budget['reference_window'],objective['error_model'],objective.get('theory_min_snr',10.0))
         for idx,choice in entry['layers'].items():
             if (not isinstance(choice,dict) or type(choice.get('bits')) is not int or type(choice.get('window')) is not int
                     or not any(choice==dict(bits=c['bits'],window=c['window']) for c in options[idx])):
                 raise ValueError(f'Allocation {mode}/{idx} is not an eligible candidate permitted by its mode')
-        actual=allocation_report(entry['layers'],options,budget['scope'],budget['limit_bytes'],budget.get('precision'))
+        actual=allocation_report(entry['layers'],options,budget['scope'],budget['limit_bytes'],budget.get('precision'),objective['error_model'])
+        if 'objective' in budget and entry.get('error_proxy')!=actual['error_proxy']:
+            raise ValueError('Allocation error-model label differs from recomputed objective units')
         if actual['used_bytes']>budget['limit_bytes']:raise ValueError(f'Allocation {mode} exceeds global buffer/resource budget')
         if budget.get('precision') and actual['precision']['used_bit_units']>budget['precision']['limit_bit_units']:
             raise ValueError(f'Allocation {mode} exceeds independent precision budget')
@@ -257,6 +297,6 @@ def selected_budget(profile,base,windows,bits):
     if precision_report is None:
         options=candidate_options(profile['layers'],profile['model_signature'],profile['representation']['compensators'],mode,budget['reference_bits'],budget['reference_window'])
         precision_report=allocation_report(allocation['layers'],options,budget['scope'],budget['limit_bytes'])['precision']
-    return dict(constrained=True,precision_constrained=budget['schema_version']==2,mode=mode,scope=budget['scope'],limit_bytes=budget['limit_bytes'],
+    return dict(constrained=True,objective=budget.get('objective',objective_spec()),precision_constrained=budget['schema_version']==2,mode=mode,scope=budget['scope'],limit_bytes=budget['limit_bytes'],
                 reference_bits=budget['reference_bits'],reference_window=budget['reference_window'],
                 **dict(allocation,precision=precision_report))

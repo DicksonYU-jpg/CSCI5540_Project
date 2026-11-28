@@ -19,6 +19,8 @@ def main():
     parser.set_defaults(output='output/leapquant/layer-policy.json',max_tokens=128)
     parser.add_argument('--candidate-bits',type=int,choices=[4,6,8],nargs='+',default=[4,6,8])
     parser.add_argument('--candidate-windows',type=int,nargs='+',default=[4,8,16,32])
+    parser.add_argument('--error-model',choices=['empirical','theoretical'],default='empirical')
+    parser.add_argument('--theory-min-snr',type=float,default=10.0,help='Measured layer Frobenius anti-swamping heuristic; not a certified incoherence threshold')
     parser.add_argument('--selection-objective',choices=['budget','memory','error'],default='budget')
     parser.add_argument('--budget-window',type=int,default=16)
     parser.add_argument('--budget-bits',type=int,choices=[4,6,8],default=None)
@@ -27,6 +29,11 @@ def main():
     parser.add_argument('--budget-scope',choices=['state','buffer'],default='buffer')
     parser.add_argument('--max-output-relative-mse',type=float,default=1e-3)
     args=parser.parse_args()
+    if args.error_model=='theoretical' and args.selection_objective!='budget':
+        parser.error('--error-model theoretical requires --selection-objective budget')
+    if not math.isfinite(args.theory_min_snr) or args.theory_min_snr<=0:parser.error('--theory-min-snr must be positive and finite')
+    if args.error_model=='empirical' and any(a.split('=')[0]=='--theory-min-snr' for a in sys.argv[1:]):
+        parser.error('--theory-min-snr requires --error-model theoretical')
     if args.dynamic_window or args.mixed_precision or args.layer_policy or args.online_window or args.online_precision:
         parser.error('Calibration sweeps fixed candidates; do not pass policy/online switches')
     if any(p<1 for p in args.candidate_windows) or not math.isfinite(args.max_output_relative_mse) or args.max_output_relative_mse<=0:
@@ -64,6 +71,9 @@ def main():
     layers={str(i):calibrate_layer_sequences(sequences,base,sorted(set(args.candidate_bits)),
                 sorted(set(args.candidate_windows)),args.max_output_relative_mse,i,'error' if args.selection_objective=='budget' else args.selection_objective)
                 for i,sequences in layer_traces.items()}
+    if args.error_model=='theoretical':
+        from leapquant.theory import attach_theory
+        attach_theory(layers,layer_traces,base.compensators,args.theory_min_snr)
     provenance=metadata(args,model,ids)
     if args.cases:
         from leapquant.benchmarks import corpus_token_hash
@@ -74,7 +84,8 @@ def main():
         representation=dict(compensators=base.compensators,format='symmetric-row-smoothed-svd-fp32-v1'),
         calibration=provenance,
         selection=dict(max_output_relative_mse=args.max_output_relative_mse,
-            objective=args.selection_objective,
+            objective=args.selection_objective,error_model=args.error_model,
+            theory_min_snr=args.theory_min_snr if args.error_model=='theoretical' else None,
             requested_grid=requested_grid,measured_grid=dict(bits=args.candidate_bits,windows=args.candidate_windows),
             reference_auto_added=reference_auto_added,
             objective_description='budget: exact global byte-constrained minimum summed layer error for each ablation; memory: least modeled cost satisfying error threshold, else least error; error: least measured error then modeled cost',
@@ -92,7 +103,8 @@ def main():
     for reference_bits in reference_values:
         result=copy.deepcopy(profile)
         budget=allocate_budget(layers,model_signature(model),base.compensators,reference_bits,args.budget_window,
-                               args.budget_scope,precision_bits=reference_bits if dual else None)
+                               args.budget_scope,precision_bits=reference_bits if dual else None,
+                               error_model=args.error_model,theory_min_snr=args.theory_min_snr)
         result['budget']=budget
         for idx,choice in budget['allocations']['joint']['layers'].items():
             chosen=next(c for c in result['layers'][idx]['candidates'] if (c['bits'],c['window'])==(choice['bits'],choice['window']))
