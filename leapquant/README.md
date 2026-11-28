@@ -179,6 +179,66 @@ charges the hypothetical packed state+buffer proxy. Unconstrained legacy
 `--selection-objective memory`/`error` reject budget flags. All modes exclude
 weights, native caches, temporary reconstructions/SVD and GPU allocator peaks.
 
+## PDF-based theoretical selection
+
+The PDF's section 1.3 objective is available as an alternative to the empirical
+layer-output error objective. Default `--error-model empirical` preserves the
+existing method. Add `--error-model theoretical --theory-min-snr 10` in budget
+mode to select using channel-wise estimated steady-state error:
+`sum_l sum_j sigma_q_squared[l,j,b] / (1-rho_eff[l,j]**(2*p))`, with layer weights
+one. The weighted average-bit and fixed-16 buffer caps remain independent.
+
+Calibration estimates geometric mean decay from captured log-gates and measures
+single-shot noise by applying the actual SVD/smoothing quantizer to exact states.
+Noise energy is retained per key channel, summed over value coordinates; slow
+channels are scored individually before summing. The same exact-state sample
+set is used across candidate bits/windows. This is not a replacement of measured
+`output_relative_mse`: both empirical measurements and theory diagnostics remain
+in the profile, and the selected error model is recorded explicitly.
+
+Anti-swamping uses measured window-update energy divided by single-shot noise
+energy, summed across the layer before comparison with `--theory-min-snr`.
+Per-channel SNR remains diagnostic; one weak channel alone does not reject a pair. Window updates include
+both gate decay and the GDN delta transition. This directly measured condition
+replaces fitting the PDF's unknown `c` and `gamma`; the default threshold 10 is
+an experimental setting, not a proven constant. An infeasible reference or
+allocation fails with diagnostics; budgets and SNR requirements are never relaxed.
+
+The first eight dev questions contain short prompts that exclude window 32.
+For the pinned Qwen3.5-0.8B tokenizer, dev rows 33–40 all exceed 64 tokens
+(original lengths 94,114,93,196,104,113,202,108). The following calibration uses
+that contiguous subset, capped at 128 per example, so windows 8/16/32 have
+coverage. Feasibility still depends on measured layer SNR. This is a pilot,
+not evidence of representative calibration quality:
+
+```bash
+python scripts/calibrate_leapquant.py --device cuda --benchmark tinyMMLU --dataset-root output/leapquant/benchmarks --examples 8 --offset 33 --max-tokens 128 --candidate-bits 4 6 8 --candidate-windows 8 16 32 --error-model theoretical --theory-min-snr 10 --precision-budget-bits 4 6 8 --budget-window 16 --budget-scope buffer --output output/leapquant/mmlu-theory-policy.json
+for b in 4 6 8; do
+  python scripts/evaluate_leapquant.py --device cuda --benchmark tinyMMLU --dataset-root output/leapquant/benchmarks --bits "$b" --window 16 --layer-policy "output/leapquant/mmlu-theory-policy-b${b}.json" --examples 100 --max-tokens 1024 --output "output/leapquant/mmlu-theory-test-b${b}.json"
+done
+```
+
+Use `--precision-budget-bits 4 6 8` for the three-profile sweep when all
+reference pairs pass the chosen layer-SNR condition. A rejected baseline stops
+the sweep; it does not produce a complete index. Inspect its reported layer SNR
+and do not lower the threshold solely to obtain a desired result.
+
+For a fair comparison, repeat calibration with the same model, examples, offset,
+token cap, candidate grid and representation, setting `--error-model empirical`,
+omitting `--theory-min-snr` and using distinct output paths. Evaluate both on the same test rows.
+Do not compare these longer calibration samples against the old first-eight
+profiles as if only the objective changed.
+
+The estimator follows the PDF's objective but is **not a certified error bound**:
+geometric gate decay is not a uniform contraction certificate, GDN mixes key
+channels, deterministic quantization noise may be correlated, and downstream
+layers change their inputs under quantization. The code does not assert the
+PDF's necessary-and-sufficient feasibility claim, fit its power-law accumulation
+parameters, or guarantee better held-out KL/accuracy.
+
+Implementation tests and the real-model smoke are documented in
+[theory validation](VALIDATION_THEORY.md); no held-out quality improvement is established.
+
 ## Candidate measurements and legacy modes
 
 The calibrator captures frozen exact layer inputs on independent examples. An
