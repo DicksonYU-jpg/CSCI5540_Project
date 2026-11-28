@@ -1,0 +1,552 @@
+{
+  "metadata": {
+    "model": "Qwen/Qwen3.5-0.8B-Base",
+    "model_revision": null,
+    "requested_revision": "dc7cdfe2ee4154fa7e30f5b51ca41bfa40174e68",
+    "tokens": 24,
+    "token_ids_sha256": "a6558e1333e973f50d5f7805378bc9e11c97e4329e636393d41efc0d77eb5998",
+    "seed": 0,
+    "torch": "2.15.0",
+    "transformers": "5.24.1",
+    "python": "3.12.14",
+    "device": "cpu",
+    "dtype": "float32",
+    "threads": 4,
+    "scope": "numerical reference, int8 containers for 4/6/8-bit codes, no speedup claim"
+  },
+  "raw_report_sha256": "96d750580dfc7c27b7fabc9332c5be4d69de70d7698ed1a9326a1b4c502d78fe",
+  "unquantized_adapter_metrics": {
+    "mean_kl": -2.142019894790792e-08,
+    "max_kl": 4.84500844777358e-07,
+    "top1_agreement": 1.0,
+    "teacher_forced_nll": 2.491231679916382
+  },
+  "variants": {
+    "dynamic=False,mixed=False": {
+      "config": {
+        "bits": 4,
+        "window": 8,
+        "dynamic_window": false,
+        "mixed_precision": false,
+        "min_window": 4,
+        "max_window": 16,
+        "target_relative_mse": 0.0001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "metrics": {
+        "mean_kl": 0.0005019633681513369,
+        "max_kl": 0.0017341218190267682,
+        "top1_agreement": 1.0,
+        "teacher_forced_nll": 2.4815056324005127
+      },
+      "boundary_events": 54,
+      "selected_bits": [
+        4
+      ],
+      "selected_next_windows": [
+        8
+      ]
+    },
+    "dynamic=False,mixed=True": {
+      "config": {
+        "bits": 4,
+        "window": 8,
+        "dynamic_window": false,
+        "mixed_precision": true,
+        "min_window": 4,
+        "max_window": 16,
+        "target_relative_mse": 0.0001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "metrics": {
+        "mean_kl": 3.7405170587589964e-05,
+        "max_kl": 0.00014690181706100702,
+        "top1_agreement": 1.0,
+        "teacher_forced_nll": 2.4909656047821045
+      },
+      "boundary_events": 54,
+      "selected_bits": [
+        4,
+        6
+      ],
+      "selected_next_windows": [
+        8
+      ]
+    },
+    "dynamic=True,mixed=False": {
+      "config": {
+        "bits": 4,
+        "window": 8,
+        "dynamic_window": true,
+        "mixed_precision": false,
+        "min_window": 4,
+        "max_window": 16,
+        "target_relative_mse": 0.0001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "metrics": {
+        "mean_kl": 0.0008401439408771694,
+        "max_kl": 0.002638821490108967,
+        "top1_agreement": 1.0,
+        "teacher_forced_nll": 2.4825234413146973
+      },
+      "boundary_events": 90,
+      "selected_bits": [
+        4
+      ],
+      "selected_next_windows": [
+        4
+      ]
+    },
+    "dynamic=True,mixed=True": {
+      "config": {
+        "bits": 4,
+        "window": 8,
+        "dynamic_window": true,
+        "mixed_precision": true,
+        "min_window": 4,
+        "max_window": 16,
+        "target_relative_mse": 0.0001,
+        "min_signal_to_noise": 10.0,
+        "compensators": 2,
+        "quantize": true
+      },
+      "metrics": {
+        "mean_kl": 6.44593164906837e-05,
+        "max_kl": 0.0002647771034389734,
+        "top1_agreement": 1.0,
+        "teacher_forced_nll": 2.490919351577759
+      },
+      "boundary_events": 90,
+      "selected_bits": [
+        4,
+        6
+      ],
+      "selected_next_windows": [
+        4
+      ]
+    }
+  },
+  "layers": {
+    "0": {
+      "trace_sha256": "adffa8d4d24dd0e167511dc2b9f023671626699d8916c6a9c757730f554510dc",
+      "one_shot_immediate_relative_mse": 1.471109499107115e-05,
+      "one_shot_final_relative_mse": 3.817117885773769e-06,
+      "repeated_final_relative_mse": {
+        "4": 4.447173705557361e-05,
+        "8": 2.7295967811369337e-05
+      },
+      "update_retention": {
+        "4": {
+          "relative_delta_error": 0.9596838355064392,
+          "retained_energy_ratio": 0.00879400223493576,
+          "unchanged_fraction": 0.09210968017578125,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        },
+        "8": {
+          "relative_delta_error": 0.9710994362831116,
+          "retained_energy_ratio": 0.004366776905953884,
+          "unchanged_fraction": 0.057186126708984375,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        }
+      }
+    },
+    "1": {
+      "trace_sha256": "ebc34a58d0fe51d85c2076c3df2ed337a4973ee965eb45ac6c60583f4ce35ed1",
+      "one_shot_immediate_relative_mse": 0.00019531548605300486,
+      "one_shot_final_relative_mse": 7.362962060142308e-05,
+      "repeated_final_relative_mse": {
+        "4": 0.001024775207042694,
+        "8": 0.000609654001891613
+      },
+      "update_retention": {
+        "4": {
+          "relative_delta_error": 0.9410423040390015,
+          "retained_energy_ratio": 0.020552368834614754,
+          "unchanged_fraction": 0.11966323852539062,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        },
+        "8": {
+          "relative_delta_error": 0.9656140208244324,
+          "retained_energy_ratio": 0.017450161278247833,
+          "unchanged_fraction": 0.07170867919921875,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        }
+      }
+    },
+    "2": {
+      "trace_sha256": "a8679599e19a3c4279a49f1ef5011ade155a6bb15dd6e912c345bd4c83070e31",
+      "one_shot_immediate_relative_mse": 0.0003277755167800933,
+      "one_shot_final_relative_mse": 0.00012811376655008644,
+      "repeated_final_relative_mse": {
+        "4": 0.0018160311738029122,
+        "8": 0.0011312586721032858
+      },
+      "update_retention": {
+        "4": {
+          "relative_delta_error": 0.7821518778800964,
+          "retained_energy_ratio": 0.08757375925779343,
+          "unchanged_fraction": 0.15964508056640625,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        },
+        "8": {
+          "relative_delta_error": 0.9206267595291138,
+          "retained_energy_ratio": 0.035100143402814865,
+          "unchanged_fraction": 0.082061767578125,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        }
+      }
+    },
+    "4": {
+      "trace_sha256": "154a3f409128b7890503afcd7223163c924463a90d49ed927b2c217994627665",
+      "one_shot_immediate_relative_mse": 0.0001784412597771734,
+      "one_shot_final_relative_mse": 0.0001418041647411883,
+      "repeated_final_relative_mse": {
+        "4": 0.0013237327802926302,
+        "8": 0.0008053898927755654
+      },
+      "update_retention": {
+        "4": {
+          "relative_delta_error": 0.50589519739151,
+          "retained_energy_ratio": 0.3956204950809479,
+          "unchanged_fraction": 0.17742538452148438,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        },
+        "8": {
+          "relative_delta_error": 0.4952395558357239,
+          "retained_energy_ratio": 0.39748814702033997,
+          "unchanged_fraction": 0.09740447998046875,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        }
+      }
+    },
+    "5": {
+      "trace_sha256": "0c0e9af061ee086dace26a47fdd2e718dd2149b43a637261d063024801c51fb6",
+      "one_shot_immediate_relative_mse": 3.622972872108221e-05,
+      "one_shot_final_relative_mse": 2.5805371478782035e-05,
+      "repeated_final_relative_mse": {
+        "4": 0.00035693158861249685,
+        "8": 0.00021855856175534427
+      },
+      "update_retention": {
+        "4": {
+          "relative_delta_error": 0.8469704389572144,
+          "retained_energy_ratio": 0.06795056164264679,
+          "unchanged_fraction": 0.16175079345703125,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        },
+        "8": {
+          "relative_delta_error": 0.8844239711761475,
+          "retained_energy_ratio": 0.04925531521439552,
+          "unchanged_fraction": 0.09579086303710938,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        }
+      }
+    },
+    "6": {
+      "trace_sha256": "59bbef795e9fc372ba3ea7088ab198875e64ff0ca58f2fee87875d3b325050c2",
+      "one_shot_immediate_relative_mse": 0.00013113538443576545,
+      "one_shot_final_relative_mse": 4.051858923048712e-05,
+      "repeated_final_relative_mse": {
+        "4": 0.0008077365346252918,
+        "8": 0.0005035727517679334
+      },
+      "update_retention": {
+        "4": {
+          "relative_delta_error": 0.7894070744514465,
+          "retained_energy_ratio": 0.0760277584195137,
+          "unchanged_fraction": 0.14546966552734375,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        },
+        "8": {
+          "relative_delta_error": 0.9308958053588867,
+          "retained_energy_ratio": 0.026402443647384644,
+          "unchanged_fraction": 0.0811309814453125,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        }
+      }
+    },
+    "8": {
+      "trace_sha256": "ed3082ce9fd345906cf6c33984761640f34d919690ca535db160b9efddf7f16e",
+      "one_shot_immediate_relative_mse": 0.00013366714119911194,
+      "one_shot_final_relative_mse": 9.3489681603387e-05,
+      "repeated_final_relative_mse": {
+        "4": 0.0017284642672166228,
+        "8": 0.0010822225594893098
+      },
+      "update_retention": {
+        "4": {
+          "relative_delta_error": 0.7787792682647705,
+          "retained_energy_ratio": 0.12114164233207703,
+          "unchanged_fraction": 0.16966629028320312,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        },
+        "8": {
+          "relative_delta_error": 0.7751425504684448,
+          "retained_energy_ratio": 0.11007915437221527,
+          "unchanged_fraction": 0.08687210083007812,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        }
+      }
+    },
+    "9": {
+      "trace_sha256": "7a72dde1df1b48a64afdda8746fee01236c320ff618795e2435aa814c014bd25",
+      "one_shot_immediate_relative_mse": 0.00014425143308471888,
+      "one_shot_final_relative_mse": 6.50232468615286e-05,
+      "repeated_final_relative_mse": {
+        "4": 0.00125846266746521,
+        "8": 0.0007453249418176711
+      },
+      "update_retention": {
+        "4": {
+          "relative_delta_error": 0.8672913312911987,
+          "retained_energy_ratio": 0.05710192769765854,
+          "unchanged_fraction": 0.228424072265625,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        },
+        "8": {
+          "relative_delta_error": 0.8694707751274109,
+          "retained_energy_ratio": 0.04531719535589218,
+          "unchanged_fraction": 0.11180877685546875,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        }
+      }
+    },
+    "10": {
+      "trace_sha256": "5e83429c7b4ed54310a5b698f5a1b3d38a12eef0daccc08f48b0a4934f7f9dff",
+      "one_shot_immediate_relative_mse": 0.00024281995138153434,
+      "one_shot_final_relative_mse": 4.62640673504211e-05,
+      "repeated_final_relative_mse": {
+        "4": 0.0017055395292118192,
+        "8": 0.0011193999089300632
+      },
+      "update_retention": {
+        "4": {
+          "relative_delta_error": 0.6655375957489014,
+          "retained_energy_ratio": 0.15995219349861145,
+          "unchanged_fraction": 0.17525863647460938,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        },
+        "8": {
+          "relative_delta_error": 0.812536358833313,
+          "retained_energy_ratio": 0.06408501416444778,
+          "unchanged_fraction": 0.08816146850585938,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        }
+      }
+    },
+    "12": {
+      "trace_sha256": "2a330684898a9b8207a2ba55b7936297d0935beb4fc10f55fa760ee2e34cbec0",
+      "one_shot_immediate_relative_mse": 0.0002957574324682355,
+      "one_shot_final_relative_mse": 0.00020789456903003156,
+      "repeated_final_relative_mse": {
+        "4": 0.0029099327512085438,
+        "8": 0.0017472984036430717
+      },
+      "update_retention": {
+        "4": {
+          "relative_delta_error": 0.6208736896514893,
+          "retained_energy_ratio": 0.24694092571735382,
+          "unchanged_fraction": 0.24558258056640625,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        },
+        "8": {
+          "relative_delta_error": 0.5488720536231995,
+          "retained_energy_ratio": 0.2697039842605591,
+          "unchanged_fraction": 0.12298583984375,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        }
+      }
+    },
+    "13": {
+      "trace_sha256": "892a6f560caeac21b370e174df2033abf6f8bc5b021e594adddd811a02daa924",
+      "one_shot_immediate_relative_mse": 0.00035127592855133116,
+      "one_shot_final_relative_mse": 6.26430701231584e-05,
+      "repeated_final_relative_mse": {
+        "4": 0.0014606178738176823,
+        "8": 0.0009188678814098239
+      },
+      "update_retention": {
+        "4": {
+          "relative_delta_error": 0.7953552007675171,
+          "retained_energy_ratio": 0.08044705539941788,
+          "unchanged_fraction": 0.16475677490234375,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        },
+        "8": {
+          "relative_delta_error": 0.9095678329467773,
+          "retained_energy_ratio": 0.0327693372964859,
+          "unchanged_fraction": 0.07236099243164062,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        }
+      }
+    },
+    "14": {
+      "trace_sha256": "b455e9ee714c238922249948343316fe75ee267b02166debad4cc9d0e50b97ce",
+      "one_shot_immediate_relative_mse": 0.00026627202169038355,
+      "one_shot_final_relative_mse": 5.57613602722995e-05,
+      "repeated_final_relative_mse": {
+        "4": 0.0013328607892617583,
+        "8": 0.0008602405432611704
+      },
+      "update_retention": {
+        "4": {
+          "relative_delta_error": 0.7685302495956421,
+          "retained_energy_ratio": 0.10030987858772278,
+          "unchanged_fraction": 0.16424560546875,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        },
+        "8": {
+          "relative_delta_error": 0.8572124242782593,
+          "retained_energy_ratio": 0.05081440880894661,
+          "unchanged_fraction": 0.0824737548828125,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        }
+      }
+    },
+    "16": {
+      "trace_sha256": "c3a9f19c33c241c367889c37206bc42d3829dd56af7d76ce5b40e2822328294e",
+      "one_shot_immediate_relative_mse": 0.0005079581751488149,
+      "one_shot_final_relative_mse": 0.00033548419014550745,
+      "repeated_final_relative_mse": {
+        "4": 0.002997109666466713,
+        "8": 0.0018833010690286756
+      },
+      "update_retention": {
+        "4": {
+          "relative_delta_error": 0.7049517035484314,
+          "retained_energy_ratio": 0.1874607354402542,
+          "unchanged_fraction": 0.13945388793945312,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        },
+        "8": {
+          "relative_delta_error": 0.6381378173828125,
+          "retained_energy_ratio": 0.20628699660301208,
+          "unchanged_fraction": 0.07423019409179688,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        }
+      }
+    },
+    "17": {
+      "trace_sha256": "0305c5755cb4597177ac740988e41eee9c604c7ff41cc567f54771ebe3b05dcf",
+      "one_shot_immediate_relative_mse": 0.00020895629131700844,
+      "one_shot_final_relative_mse": 0.00010252875654259697,
+      "repeated_final_relative_mse": {
+        "4": 0.0012974489945918322,
+        "8": 0.0007780750747770071
+      },
+      "update_retention": {
+        "4": {
+          "relative_delta_error": 0.7852886319160461,
+          "retained_energy_ratio": 0.10322821885347366,
+          "unchanged_fraction": 0.14596939086914062,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        },
+        "8": {
+          "relative_delta_error": 0.8188344836235046,
+          "retained_energy_ratio": 0.09132353961467743,
+          "unchanged_fraction": 0.0699615478515625,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        }
+      }
+    },
+    "18": {
+      "trace_sha256": "271e5e44532805489c2b750319d02f384fbe471cabf5d6736f39ee9fc8514411",
+      "one_shot_immediate_relative_mse": 0.00021376556833274662,
+      "one_shot_final_relative_mse": 0.00014750806440133601,
+      "repeated_final_relative_mse": {
+        "4": 0.0020764521323144436,
+        "8": 0.0013105329126119614
+      },
+      "update_retention": {
+        "4": {
+          "relative_delta_error": 0.6392764449119568,
+          "retained_energy_ratio": 0.21289758384227753,
+          "unchanged_fraction": 0.13351058959960938,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        },
+        "8": {
+          "relative_delta_error": 0.7242758870124817,
+          "retained_energy_ratio": 0.12292305380105972,
+          "unchanged_fraction": 0.0755767822265625,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        }
+      }
+    },
+    "20": {
+      "trace_sha256": "49712a475bf90c98a20f1cc9152f9dd8895fbb7bd556d3083df812c051b2010e",
+      "one_shot_immediate_relative_mse": 0.00015511293895542622,
+      "one_shot_final_relative_mse": 0.00012114078708691522,
+      "repeated_final_relative_mse": {
+        "4": 0.001369065954349935,
+        "8": 0.0008794791647233069
+      },
+      "update_retention": {
+        "4": {
+          "relative_delta_error": 0.7645957469940186,
+          "retained_energy_ratio": 0.14593274891376495,
+          "unchanged_fraction": 0.11233901977539062,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        },
+        "8": {
+          "relative_delta_error": 0.7727757692337036,
+          "retained_energy_ratio": 0.11027053743600845,
+          "unchanged_fraction": 0.0694122314453125,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        }
+      }
+    },
+    "21": {
+      "trace_sha256": "594cf44a5c7086e77844a037c844ea659bc59d08eefdc352650ccee49bff3579",
+      "one_shot_immediate_relative_mse": 0.00019093119772151113,
+      "one_shot_final_relative_mse": 0.00013500447676051408,
+      "repeated_final_relative_mse": {
+        "4": 0.002233851468190551,
+        "8": 0.0013728485209867358
+      },
+      "update_retention": {
+        "4": {
+          "relative_delta_error": 0.8490188121795654,
+          "retained_energy_ratio": 0.1012754961848259,
+          "unchanged_fraction": 0.10855865478515625,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        },
+        "8": {
+          "relative_delta_error": 0.8244531750679016,
+          "retained_energy_ratio": 0.07776156067848206,
+          "unchanged_fraction": 0.061511993408203125,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        }
+      }
+    },
+    "22": {
+      "trace_sha256": "084fdc357311aa48cfd63a9159f813529c60fbef95a5ef26e1cb05ea492ed942",
+      "one_shot_immediate_relative_mse": 0.00012051709200022742,
+      "one_shot_final_relative_mse": 7.843987987143919e-05,
+      "repeated_final_relative_mse": {
+        "4": 0.0008130772039294243,
+        "8": 0.0004946813569404185
+      },
+      "update_retention": {
+        "4": {
+          "relative_delta_error": 0.86640864610672,
+          "retained_energy_ratio": 0.06773530691862106,
+          "unchanged_fraction": 0.16712188720703125,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        },
+        "8": {
+          "relative_delta_error": 0.8377560377120972,
+          "retained_energy_ratio": 0.07340950518846512,
+          "unchanged_fraction": 0.08938217163085938,
+          "note": "Frozen base scales/smoothing/compensators isolate grid effects; clipping included"
+        }
+      }
+    }
+  }
+}
