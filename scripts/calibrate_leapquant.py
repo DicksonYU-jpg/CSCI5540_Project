@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Calibrate fixed per-layer bits/windows on frozen exact Qwen3.5 layer inputs."""
 import argparse
+import copy
 from dataclasses import asdict
 import hashlib
 import math
@@ -21,6 +22,8 @@ def main():
     parser.add_argument('--selection-objective',choices=['budget','memory','error'],default='budget')
     parser.add_argument('--budget-window',type=int,default=16)
     parser.add_argument('--budget-bits',type=int,choices=[4,6,8],default=None)
+    parser.add_argument('--precision-budget-bits',type=int,choices=[4,6,8],nargs='+',default=[6],help='Weighted average residual-bit caps; sweep reuses one measurement pass')
+    parser.add_argument('--no-precision-budget',action='store_true',help='Explicit legacy buffer/resource-only allocation')
     parser.add_argument('--budget-scope',choices=['state','buffer'],default='buffer')
     parser.add_argument('--max-output-relative-mse',type=float,default=1e-3)
     args=parser.parse_args()
@@ -29,16 +32,22 @@ def main():
     if any(p<1 for p in args.candidate_windows) or not math.isfinite(args.max_output_relative_mse) or args.max_output_relative_mse<=0:
         parser.error('candidate windows and output threshold must be positive and finite')
     if args.budget_window<1:parser.error('--budget-window must be positive')
-    if args.selection_objective!='budget' and any(a.split('=')[0] in ('--budget-window','--budget-bits','--budget-scope') for a in sys.argv[1:]):
+    if args.selection_objective!='budget' and any(a.split('=')[0] in ('--budget-window','--budget-bits','--budget-scope','--precision-budget-bits','--no-precision-budget') for a in sys.argv[1:]):
         parser.error('Budget flags require --selection-objective budget; memory/error are explicitly unconstrained')
+    dual=args.selection_objective=='budget' and not args.no_precision_budget
+    if dual and args.budget_bits is not None:
+        parser.error('--budget-bits is legacy buffer-only; use --precision-budget-bits 4 6 8, or --no-precision-budget')
+    if dual and args.budget_scope!='buffer':
+        parser.error('Independent precision budget requires --budget-scope buffer; use --no-precision-budget for legacy state scope')
+    if args.no_precision_budget and any(a.split('=')[0]=='--precision-budget-bits' for a in sys.argv[1:]):
+        parser.error('--no-precision-budget cannot be combined with --precision-budget-bits')
     requested_grid=dict(bits=list(args.candidate_bits),windows=list(args.candidate_windows))
-    reference_bits=args.budget_bits if args.budget_bits is not None else args.bits
-    reference_auto_added=args.selection_objective=='budget' and (reference_bits not in args.candidate_bits or args.budget_window not in args.candidate_windows)
+    reference_values=sorted(set(args.precision_budget_bits)) if dual else [args.budget_bits if args.budget_bits is not None else args.bits]
+    reference_auto_added=args.selection_objective=='budget' and (any(b not in args.candidate_bits for b in reference_values) or args.budget_window not in args.candidate_windows)
     if args.selection_objective=='budget':
-        args.candidate_bits=sorted(set(args.candidate_bits+[reference_bits]))
+        args.candidate_bits=sorted(set(args.candidate_bits+reference_values))
         args.candidate_windows=sorted(set(args.candidate_windows+[args.budget_window]))
-        if reference_auto_added:
-            print('Added budget reference bits/window to measured grid',flush=True)
+        if reference_auto_added:print('Added all budget reference bits/window to the shared measured grid',flush=True)
     model,ids=load(args,role='calibration')
     base=config_from(args,quantize=False,online_window=False,online_precision=False)
     cases=args.cases or [dict(id='explicit-sequence',ids=ids,provenance=dict(status='ready'))]
@@ -55,13 +64,6 @@ def main():
     layers={str(i):calibrate_layer_sequences(sequences,base,sorted(set(args.candidate_bits)),
                 sorted(set(args.candidate_windows)),args.max_output_relative_mse,i,'error' if args.selection_objective=='budget' else args.selection_objective)
                 for i,sequences in layer_traces.items()}
-    budget=None
-    if args.selection_objective=='budget':
-        from leapquant.budget import allocate_budget
-        budget=allocate_budget(layers,model_signature(model),base.compensators,reference_bits,args.budget_window,args.budget_scope)
-        for idx,choice in budget['allocations']['joint']['layers'].items():
-            chosen=next(c for c in layers[idx]['candidates'] if (c['bits'],c['window'])==(choice['bits'],choice['window']))
-            layers[idx].update(bits=choice['bits'],window=choice['window'],selection=chosen,target_met=chosen['target_met'],objective='budget')
     provenance=metadata(args,model,ids)
     if args.cases:
         from leapquant.benchmarks import corpus_token_hash
@@ -77,14 +79,38 @@ def main():
             reference_auto_added=reference_auto_added,
             objective_description='budget: exact global byte-constrained minimum summed layer error for each ablation; memory: least modeled cost satisfying error threshold, else least error; error: least measured error then modeled cost',
             comparison='same post-boundary suffix starting at largest eligible candidate window',
-            budget_scope=args.budget_scope if budget else None,
+            budget_scope=args.budget_scope if args.selection_objective=='budget' else None,
             memory_scope='candidate state-cost proxy: packed boundary metadata/compensators plus buffer; budget.scope separately defines the hard cap; excludes initial dense state, temporaries, native caches and weights',
-            no_global_budget=budget is None,no_hardware_latency_claim=True),
+            precision_budget_caps=reference_values if dual else [],
+            measurement_passes=1,
+            no_global_budget=args.selection_objective!='budget',no_hardware_latency_claim=True),
         unquantized_adapter_metrics=parity,layers=layers)
-    if budget is not None:profile['budget']=budget
-    save(args.output,profile)
-    print(args.output)
-    print({i:dict(bits=x['bits'],window=x['window'],target_met=x['target_met']) for i,x in layers.items()})
+    if args.selection_objective!='budget':
+        save(args.output,profile);print(args.output);return
+    from leapquant.budget import allocate_budget
+    outputs=[]
+    for reference_bits in reference_values:
+        result=copy.deepcopy(profile)
+        budget=allocate_budget(layers,model_signature(model),base.compensators,reference_bits,args.budget_window,
+                               args.budget_scope,precision_bits=reference_bits if dual else None)
+        result['budget']=budget
+        for idx,choice in budget['allocations']['joint']['layers'].items():
+            chosen=next(c for c in result['layers'][idx]['candidates'] if (c['bits'],c['window'])==(choice['bits'],choice['window']))
+            result['layers'][idx].update(bits=choice['bits'],window=choice['window'],selection=chosen,target_met=chosen['target_met'],objective='budget')
+        destination=Path(args.output)
+        if len(reference_values)>1:destination=destination.with_name(destination.stem+f'-b{reference_bits}'+destination.suffix)
+        save(destination,result)
+        outputs.append(dict(precision_budget_bits=reference_bits if dual else None,path=str(destination.resolve()),
+                            evaluation_bits=reference_bits,evaluation_window=args.budget_window))
+        print(f'{destination}: evaluate with --bits {reference_bits} --window {args.budget_window}',flush=True)
+    if len(outputs)>1:
+        save(args.output,dict(kind='leapquant-precision-budget-sweep',schema_version=1,profiles=outputs,
+            model=profile['model'],measurement_passes=1,shared_measurement=dict(
+                grid=profile['selection']['measured_grid'],calibration=profile['calibration'],
+                trace_sha256={idx:entry['trace_sha256'] for idx,entry in profile['layers'].items()}),
+            note='Index only. Pass a listed profile, not this index, to --layer-policy. Each fixed baseline uses its precision budget bits and reference window.'))
+        print(f'Sweep index: {args.output}',flush=True)
+
 
 
 if __name__=='__main__':

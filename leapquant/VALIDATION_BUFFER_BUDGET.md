@@ -1,10 +1,12 @@
 # Global fixed-16 update-buffer budget — 2026-11-28
 
-The primary budget charges **only FP32 update-buffer capacity**, as requested.
+This historical schema-1 buffer-only experiment charges **only FP32 update-buffer capacity**, as requested.
 It does not charge precision or total recurrent-state storage. The cap is the sum
 of capacities for all linear layers at uniform window 16, batch size one. A layer
 can use window 32 when shorter windows elsewhere pay for its weighted capacity.
 This is not a measured GPU allocator/peak-memory or runtime bound.
+
+New calibration defaults also constrain precision; see [dual-budget validation](VALIDATION_DUAL_BUDGET.md). The original measurements below are unchanged.
 
 ## Automated verification
 
@@ -48,7 +50,7 @@ python scripts/calibrate_leapquant.py \
   --examples 1 --offset 0 --max-tokens 64 \
   --candidate-bits 4 6 --candidate-windows 8 16 \
   --selection-objective budget --budget-window 16 --budget-bits 4 \
-  --budget-scope buffer --compensators 2 \
+  --budget-scope buffer --no-precision-budget --compensators 2 \
   --output output/leapquant/buffer-budget-policy-smoke.json
 ```
 
@@ -63,7 +65,7 @@ the larger-window redistribution guarantee is tested separately with the
 The optimizer minimizes the sum of per-layer output-relative-MSE values over the
 measured grid. Exact DP is optimal for that additive proxy, not benchmark accuracy.
 The error threshold and target_met are diagnostic in budget mode; only resource
-capacity is a hard constraint. The default buffer cap deliberately permits higher
+capacity is a hard constraint. This buffer-only cap deliberately permits higher
 precision without a buffer charge. Total state memory or matched bitwidth is not
 part of that promise.
 
