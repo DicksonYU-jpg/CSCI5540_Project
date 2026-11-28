@@ -64,7 +64,10 @@ def validate_profile(profile, identity, signature):
 
 
 def read_profile(path, identity, signature):
-    return validate_profile(json.loads(Path(path).read_text()),identity,signature)
+    profile=json.loads(Path(path).read_text())
+    if isinstance(profile,dict) and profile.get('kind')=='leapquant-precision-budget-sweep':
+        raise ValueError('This is a precision-budget sweep index; choose a listed -b4/-b6/-b8 profile for --layer-policy')
+    return validate_profile(profile,identity,signature)
 
 
 def resolve_policy(base, layer_ids, profile=None, dynamic_window=False, mixed_precision=False):

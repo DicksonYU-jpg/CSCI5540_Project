@@ -35,8 +35,10 @@ For a short first run, calibrate on separate dev examples and evaluate test
 examples. These are **pilots**, not full-benchmark accuracy estimates:
 
 ```bash
-python scripts/calibrate_leapquant.py --device cuda --benchmark tinyMMLU --dataset-root output/leapquant/benchmarks --examples 8 --max-tokens 128 --candidate-bits 4 6 8 --candidate-windows 4 8 16 32 --selection-objective budget --budget-window 16 --budget-scope buffer --output output/leapquant/mmlu-policy.json
-python scripts/evaluate_leapquant.py --device cuda --benchmark tinyMMLU --dataset-root output/leapquant/benchmarks --layer-policy output/leapquant/mmlu-policy.json --examples 8 --max-tokens 512 --output output/leapquant/mmlu-pilot.json
+python scripts/calibrate_leapquant.py --device cuda --benchmark tinyMMLU --dataset-root output/leapquant/benchmarks --examples 8 --max-tokens 128 --candidate-bits 4 6 8 --candidate-windows 4 8 16 32 --selection-objective budget --budget-window 16 --budget-scope buffer --precision-budget-bits 4 6 8 --output output/leapquant/mmlu-policy.json
+for b in 4 6 8; do
+  python scripts/evaluate_leapquant.py --device cuda --benchmark tinyMMLU --dataset-root output/leapquant/benchmarks --bits "$b" --window 16 --layer-policy "output/leapquant/mmlu-policy-b${b}.json" --examples 8 --max-tokens 512 --output "output/leapquant/mmlu-pilot-b${b}.json"
+done
 ```
 
 For all 100 pinned tinyMMLU questions with the current Qwen3.5-0.8B tokenizer,
@@ -44,7 +46,7 @@ raw prompts span 31–986 tokens; three exceed 512. The following cap fits those
 complete prompts plus label continuations:
 
 ```bash
-python scripts/evaluate_leapquant.py --device cuda --benchmark tinyMMLU --dataset-root output/leapquant/benchmarks --layer-policy output/leapquant/mmlu-policy.json --examples 100 --max-tokens 1024 --output output/leapquant/mmlu-full100.json
+python scripts/evaluate_leapquant.py --device cuda --benchmark tinyMMLU --dataset-root output/leapquant/benchmarks --bits 6 --window 16 --layer-policy output/leapquant/mmlu-policy-b6.json --examples 100 --max-tokens 1024 --output output/leapquant/mmlu-full100-b6.json
 ```
 
 Other tokenizers/checkpoints may need different caps; inspect skip counts.
@@ -97,7 +99,7 @@ Outputs provide:
 To measure controlled local quantization errors on the same benchmark:
 
 ```bash
-python scripts/diagnose_leapquant.py --device cuda --benchmark tinyMMLU --dataset-root output/leapquant/benchmarks --layer-policy output/leapquant/mmlu-policy.json --examples 8 --max-tokens 512 --windows 4 8 16 32 --output output/leapquant/mmlu-diagnostics.json
+python scripts/diagnose_leapquant.py --device cuda --benchmark tinyMMLU --dataset-root output/leapquant/benchmarks --bits 6 --window 16 --layer-policy output/leapquant/mmlu-policy-b6.json --examples 8 --max-tokens 512 --windows 4 8 16 32 --output output/leapquant/mmlu-diagnostics.json
 ```
 
 Benchmark diagnosis includes the same per-case evaluation and stores isolated
@@ -110,7 +112,7 @@ combination. Real calibrate/run/diagnose default to tinyMMLU; `--text` and
 
 ```bash
 python scripts/calibrate_leapquant.py --tiny --max-tokens 40 --candidate-windows 2 4 8 --compensators 0 --data-seed 1 --selection-objective budget --budget-window 16 --budget-scope buffer --output output/leapquant/tiny-policy.json
-python scripts/diagnose_leapquant.py --tiny --max-tokens 40 --windows 2 4 8 --compensators 0 --data-seed 2 --layer-policy output/leapquant/tiny-policy.json --output output/leapquant/tiny-heldout.json
+python scripts/diagnose_leapquant.py --tiny --max-tokens 40 --windows 2 4 8 --compensators 0 --data-seed 2 --bits 6 --window 16 --layer-policy output/leapquant/tiny-policy.json --output output/leapquant/tiny-heldout.json
 ```
 
 Tiny uses random weights and separate model/data seeds and cannot establish
@@ -121,58 +123,61 @@ benchmark calibration provenance. Model Hub revisions are resolved and pinned fo
 config/weights/tokenizer loading. Local directories use path/config hashes, which
 do not verify unchanged weights.
 
-## Global fixed-16 buffer budget (primary method)
+## Independent window and precision budgets (primary method)
 
-The primary/default `--selection-objective budget --budget-scope buffer` constrains
-**total high-precision update-buffer capacity across all linear layers** to the
-uniform reference `--budget-window 16`. `--budget-bits` defaults to `--bits` and
-identifies the fixed comparison baseline; bit widths are **not charged** to this
-buffer-only cap. Precision-only can therefore select 6/8-bit at every layer while
-using exactly the fixed-16 buffer. This does not promise equal total state bytes,
-GPU VRAM or runtime across variants.
+Calibration defaults to an average **6-bit precision cap** plus the global
+**fixed-16 high-precision update-buffer cap**. Use
+`--precision-budget-bits 4 6 8` to measure candidates once and produce three
+profiles: `mmlu-policy-b4.json`, `mmlu-policy-b6.json`, `mmlu-policy-b8.json`.
+`mmlu-policy.json` is then an index, not a profile accepted by `--layer-policy`.
+For a single cap, for example `--precision-budget-bits 6`, the requested output
+path is the profile itself. Existing profiles must be regenerated to enforce the
+new precision cap; loading an old buffer-only profile does not add that cap.
 
-For batch=1, layer l's buffer cost is `4*H_l*(1+dk_l+dv_l)*p_l` bytes. Sum these
-costs and require them <= the sum with every `p_l=16`. This is a global weighted
-limit, **not** a per-layer `p<=16` clamp. A layer may use 32 if shorter windows in
-other layers pay for it. A simple average of p is valid only for equal shapes.
+For each requested average B, both constraints must hold independently:
 
-Calibration saves the same candidate measurements, then solves four separate
-multiple-choice knapsack allocations with exact sparse Pareto DP:
+- Precision: `sum(N_l*b_l) <= B*sum(N_l)`, where
+  `N_l = H_l*dk_l*dv_l`. This is weighted by recurrent-state elements, not layer
+  count. The cap charges logical residual-code bits; FP32 scales, smoothing and
+  SVD compensators are excluded. Padding estimates are reported separately.
+- Buffer: `sum(4*H_l*(1+dk_l+dv_l)*p_l)` cannot exceed the same sum with all
+  `p_l=16` (batch 1, FP32 update tuples). This is capacity, not end-snapshot
+  occupancy. A layer may use window 32 when other layers save enough buffer.
 
-- Fixed/fixed: reference bits and window in every layer.
-- Layer windows only: reference bits, choose each layer's window.
-- Layer bits only: reference window, choose each layer's bits.
-- Both: choose each layer's bits and window.
+Savings in either resource cannot pay for exceeding the other. With candidate
+bits 4/6/8, a 4-bit cap permits only all-4-bit; a 6-bit cap can mix 4/6/8; an
+8-bit cap permits all-8-bit. A cap is an upper bound, not a requirement to spend
+all capacity. These caps do not equate total state bytes, GPU VRAM or runtime.
+Actual code storage still uses int8 containers; packed-byte values are estimates.
 
-Each minimizes the sum of measured layer output-relative-MSE proxies under the
-**same** buffer limit. Tie handling is deterministic. It is optimal only for this
-measured grid/additive proxy, not benchmark accuracy, latency or GPU peaks.
-`--max-output-relative-mse`/`target_met` remain diagnostic in budget mode; the
-resource cap is hard, but that error threshold is not another hard constraint.
+For every B, calibration independently solves four allocations over the shared
+measurements: fixed B-bit/window-16, layer windows only at B bits, layer bits only
+at window 16, and both layer windows and bits. Evaluation still runs native FP32
+plus these four variants. Match `--bits B --window 16` to the selected profile;
+thus each sweep has its own uniform baseline. To compare the B sweeps, use the
+same evaluation examples, model and representation settings.
 
-The reference pair is automatically added to the measured grid if missing. Every
-calibration example must have **more than 2*reference_window tokens**; otherwise
-calibration fails with instructions rather than inventing reference evidence or
-dropping its coverage requirement. Every candidate is measured on identical
-per-example coverage. Infeasible allocations fail without relaxing the cap.
+The exact sparse two-resource Pareto solver minimizes summed independently
+measured layer output-relative-MSE. This is optimal only for the measured grid
+and additive proxy, not end-to-end accuracy or GPU latency.
+`--max-output-relative-mse`/`target_met` remain diagnostics, not extra constraints.
+Reference pairs are added to the shared grid when missing; every calibration
+example must have more than `2*reference_window` actual tokens. Infeasible
+allocations fail without relaxing either cap.
 
-Profiles record `budget.reference_*`, `budget.limit_bytes`, and
-`budget.allocations.{fixed,window,precision,joint}` with used/remaining bytes,
-ratios, both buffer/state costs and error totals. Runtime selects the mode's
-**whole allocation**, not independent parts of the joint result. It recomputes
-all costs from actual model shapes and rank before inference, rejects modified
-or over-budget allocations, and requires global `--bits`/`--window` to match the
-profile reference baseline. `policy.budget` and `budget_variants` expose these
-preflight checks in evaluation reports.
+Schema-2 profiles record buffer use in `budget.allocations.<mode>.used_bytes`,
+and precision use in `budget.allocations.<mode>.precision`, including
+`weighted_average_bits`, `used_bit_units`, `limit_bit_units` and remaining units.
+`budget.precision.cap_average_bits` records B. Runtime recomputes costs from
+model shapes, validates both caps and selects the mode's whole allocation;
+`policy.budget` and evaluation `budget_variants` expose those checks.
 
-Optional `--budget-scope state` instead charges the existing **hypothetical
-packed steady-window state+buffer** proxy, including metadata/compensators. Until
-codes are packed, it is not allocated memory. Both scopes exclude initial dense
-zero state, temporary reconstructions/SVD, native caches/weights and allocator/GPU
-peaks. Buffer-only is the user's requested/main comparison. `--selection-objective
-memory` or `error` remain explicitly **unconstrained legacy** modes and reject
-budget flags; old profiles remain labeled unconstrained, never retroactively
-claimed to meet the new cap.
+Explicit `--no-precision-budget` retains the old buffer-only behavior, where all
+layers may select 8-bit for free under the buffer cap. In that legacy mode only,
+`--budget-bits` identifies the baseline, and optional `--budget-scope state`
+charges the hypothetical packed state+buffer proxy. Unconstrained legacy
+`--selection-objective memory`/`error` reject budget flags. All modes exclude
+weights, native caches, temporary reconstructions/SVD and GPU allocator peaks.
 
 ## Candidate measurements and legacy modes
 
@@ -275,7 +280,7 @@ checkpoint revision, settings and boundary history.
 at multiple window sizes, persistence of injected quantization error, storage
 accounting, both independent switches, exception cleanup, and native HF logits
 parity on a tiny hybrid model. Test and real-checkpoint smoke outcomes are recorded
-in [buffer-budget validation](VALIDATION_BUFFER_BUDGET.md); these are implementation checks, not a claim
+in [dual-budget validation](VALIDATION_DUAL_BUDGET.md); these are implementation checks, not a claim
 that 4-bit accuracy is restored.
 
 Only eager, unpadded, batch=1, single-token text inference is supported. The adapter
