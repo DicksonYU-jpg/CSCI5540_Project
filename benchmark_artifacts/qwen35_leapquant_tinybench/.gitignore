@@ -1,0 +1,13 @@
+/.venv/
+/assets/
+/cache/
+/logs/
+/results/
+/active_gpu_uuids.txt
+/active_worker_pids.txt
+/run_id.txt
+/run_status.json
+/run_status.json.next
+/main.aux
+/main.log
+/main.pdf

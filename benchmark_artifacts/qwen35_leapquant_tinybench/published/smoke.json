@@ -1,0 +1,62 @@
+{
+  "passed": true,
+  "run_id": "h100-leap8-w32-w64-20261130",
+  "gpu": "NVIDIA H100 80GB HBM3",
+  "versions": {
+    "torch": "2.11.0+cu129",
+    "transformers": "5.6.2",
+    "math-verify": "0.9.0"
+  },
+  "implementation": {
+    "run_official.py": "111ad500d2ce3929660cacdcad357cf4fe0e4e81667c8dee99c2594e579a0beb",
+    "run_eval.py": "ed9f3b50c326ae9129f76293b8a22b5a312518c64de1d6940461118c99017d30",
+    "run_reasoning_diagnostic.py": "e691912292d8076fe37173f3486d35b63ef02859bac765b991315dd206b31fc3",
+    "state_adapter.py": "e3288b4e0738e8b3e5c8825e754139512bd40edb1ae2991d9e21614877e8dcc9",
+    "compress_state.py": "b6d7225bf3889adf538ae2f99c5302995fdc4cffa47e5752e1cfd0e5f0f5131e",
+    "metrics_gsm.py": "124ca3d98bbee5b9a31b57a885dd5d60e7f422a748aaa709f27afceb5f843efb",
+    "metrics_mmlu.py": "6b90ef8532307a571215c64639b05764aff9a4d11f7928f22d44867b8d44ae05",
+    "run_windows.py": "f8523524641cb88b7eff30d8a6a7205a917c2de68afe7b2b6e328317d3eabed4",
+    "window_protocol.py": "fd2130ec83f056e78ab2082b5b7b9707e59a8ddf9794e9124f8ed535fdd3c28e"
+  },
+  "model_revision": "2fc06364715b967f1860aea9cf38778875588b17",
+  "windows": {
+    "32": {
+      "state": {
+        "mode": "leap8",
+        "linear_layers": 18,
+        "recurrent_state_dtype": "int8",
+        "code_bits": 8,
+        "quantization_boundaries": 36,
+        "decode_steps": 39,
+        "batch_size": 2,
+        "recurrent_state_bytes": 31334400,
+        "logical_packed_state_bytes": 31334400,
+        "window": 32,
+        "compensators": 4,
+        "correction_buffer_bytes": 18948096
+      },
+      "examples": 2,
+      "max_new_tokens": 40,
+      "generation_seconds": 38.98174076154828
+    },
+    "64": {
+      "state": {
+        "mode": "leap8",
+        "linear_layers": 18,
+        "recurrent_state_dtype": "int8",
+        "code_bits": 8,
+        "quantization_boundaries": 36,
+        "decode_steps": 71,
+        "batch_size": 2,
+        "recurrent_state_bytes": 50282496,
+        "logical_packed_state_bytes": 50282496,
+        "window": 64,
+        "compensators": 4,
+        "correction_buffer_bytes": 37896192
+      },
+      "examples": 2,
+      "max_new_tokens": 72,
+      "generation_seconds": 3.3138557001948357
+    }
+  }
+}

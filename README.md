@@ -49,3 +49,7 @@ and repeated-quantization diagnostics and separate tinyMMLU/tinyGSM8k benchmark
 calibration/evaluation. tinyMMLU reports raw zero-shot label-likelihood accuracy;
 tinyGSM8k currently reports prompt fidelity only. It leaves weights and full-attention KV
 unchanged. See [usage, measurement and limitations](leapquant/README.md).
+
+The [Qwen3.5-0.8B tinyBenchmarks experiment](benchmark_artifacts/qwen35_leapquant_tinybench/)
+reports generated-answer accuracy, throughput, and peak memory for the H100
+LeapQuant window sweep and its baselines.

@@ -1,0 +1,9 @@
+{
+  "run_id": "h100-leap8-w32-w64-20261130",
+  "hardware": "H100",
+  "phase": "complete",
+  "started": "2026-11-30T01:12:31+08:00",
+  "finished": "2026-11-30T01:56:49.419751+08:00",
+  "exit_code": 0,
+  "workers": 8
+}
