@@ -1,0 +1,33 @@
+\documentclass[11pt]{article}
+\usepackage[margin=25mm]{geometry}
+\usepackage{booktabs}
+
+\begin{document}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Qwen3.5-0.8B recurrent-state results on NVIDIA H100 with reasoning enabled.
+    Each configuration uses BF16 model weights and 100 examples per benchmark.
+    $W$ is the recurrent-state window size in tokens. Throughput is per GPU,
+    and peak memory is peak allocated GPU memory.}
+  \label{tab:qwen35-leapquant-windows}
+  \small
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabular}{@{}lrrrrrr@{}}
+    \toprule
+    & \multicolumn{3}{c}{tinyMMLU} & \multicolumn{3}{c}{tinyGSM8k} \\
+    \cmidrule(lr){2-4}\cmidrule(lr){5-7}
+    Recurrent state & Accuracy & Token/s & Peak (GiB) & Accuracy & Token/s & Peak (GiB) \\
+    \midrule
+    FP32                       & 43\% & 214.8 & 7.01 & 67\% & 242.4 & 7.01 \\
+    BF16                       & 39\% & \textbf{230.2} & 6.87 & 60\% & \textbf{266.6} & 6.87 \\
+    LeapQuant 8-bit ($W=16$)   & \textbf{44\%} & 198.0 & 6.89 & 65\% & 207.9 & 6.89 \\
+    LeapQuant 8-bit ($W=32$)   & 37\% & 167.4 & 6.96 & 66\% & 200.4 & 6.96 \\
+    LeapQuant 8-bit ($W=64$)   & 39\% & 163.1 & 7.11 & \textbf{69\%} & 185.9 & 7.11 \\
+    LeapQuant 6-bit ($W=16$)   & 41\% & 185.5 & 6.90 & 62\% & 206.1 & 6.90 \\
+    LeapQuant 4-bit ($W=16$)   & 18\% & 205.5 & \textbf{3.98} &  2\% & 216.9 & \textbf{4.61} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\end{document}
