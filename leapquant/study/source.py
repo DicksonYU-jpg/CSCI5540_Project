@@ -9,8 +9,9 @@ SCOPES = ['leapquant', 'benchmark_artifacts/qwen35_leapquant_tinybench/state_ada
 
 def identity(*,required=False,project_file=None):
     implementation=Path(project_file or __file__).resolve()
+    root=implementation.parent
     def git(*args):
-        return subprocess.check_output(['git','-C',str(implementation.parent),*args],text=True,stderr=subprocess.DEVNULL,timeout=5).rstrip('\n')
+        return subprocess.check_output(['git','-C',str(root),*args],text=True,stderr=subprocess.DEVNULL,timeout=5).rstrip('\n')
     try:
         root=Path(git('rev-parse','--show-toplevel')).resolve()
         relative=str(implementation.relative_to(root))

@@ -247,6 +247,30 @@ def test_wrong_checkpoint_config_fails_before_tokenizer_or_weights(tmp_path,monk
     with pytest.raises(ValueError,match='geometry'):Runtime.load(config,'9B')
 
 
+def test_source_identity_real_git_checkout():
+    import leapquant.study.source as source
+    implementation=Path(source.__file__).resolve()
+    try:
+        root=subprocess.check_output(['git','-C',str(implementation.parent),'rev-parse','--show-toplevel'],
+            text=True,stderr=subprocess.DEVNULL,timeout=5).strip()
+    except (OSError,subprocess.SubprocessError):
+        pytest.skip('No discoverable Git checkout (portable archive)')
+    commit=subprocess.check_output(['git','-C',root,'rev-parse','HEAD'],text=True,timeout=5).strip()
+    result=source.identity()
+    assert result['verified_checkout'] is True
+    assert result['commit']==commit
+    # Compare the nested implementation path with Git's repository-root view.
+    status=subprocess.check_output(['git','-C',root,'status','--porcelain','--untracked-files=all','--',*source.SCOPES],
+        text=True,timeout=5)
+    changes=[line for line in status.splitlines() if line[3:].endswith('.py')
+        or line[3:] in ('pyproject.toml','MANIFEST.in','leapquant/study/example.toml','docs/evaluator/Dockerfile')]
+    assert result['clean']==(not changes)
+    if changes:
+        with pytest.raises(ValueError,match='clean tracked'):source.identity(required=True)
+    else:
+        assert source.identity(required=True)==result
+
+
 def test_source_revision_dirty_imported_path_and_provider_free_report(tmp_path,monkeypatch):
     import leapquant.study.source as source
     actual=source.Path(source.__file__).resolve();root=actual.parents[2]
