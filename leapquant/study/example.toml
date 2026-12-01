@@ -1,0 +1,35 @@
+# Canonical settings are documented as dataclass fields in leapquant/study/config.py.
+# One start after provisioning; use the same command to resume.
+run_dir = "output/study/run"
+inputs = "output/study/inputs.json"
+prepare = false # Set true to explicitly prepare the pinned public sources if inputs are missing.
+device = "cuda:0"
+available_hours = 120.0
+deadline = "2026-12-07T20:00:00+08:00"
+safety_factor = 1.2
+reserve_hours = 12.0
+task_seconds = 7200.0
+batch_size = 4
+trace_chunk = 64
+max_source_books = 128
+
+[models."9B"]
+identifier = "Qwen/Qwen3.5-9B"
+path = "" # Absolute path to operator-provisioned post-trained checkpoint/tokenizer.
+revision = "" # Operator-declared unless local checkpoint metadata attests it; no content hashes.
+
+[models."0.8B"]
+identifier = "Qwen/Qwen3.5-0.8B"
+path = ""
+revision = ""
+
+[sandbox]
+approved = false # Explicit operator approval after isolation review.
+image = "" # Existing immutable sha256 image ID; runner never builds/pulls images.
+engine = "docker"
+cpus = 2.0
+memory_mb = 2048
+pids = 128
+scratch_mb = 256
+wall_seconds = 180 # Hard request deadline, independent container PID1 watchdog; maximum7200.
+output_bytes = 1048576

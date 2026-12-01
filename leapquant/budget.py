@@ -74,7 +74,9 @@ def candidate_options(layers,signature,rank,mode,reference_bits,reference_window
             if (set(estimates['noise_by_bits'])!={str(c.get('bits')) for c in eligible}
                     or set(estimates['window_signal_energy'])!={str(c.get('window')) for c in eligible}):
                 raise ValueError('Theoretical noise/window measurements differ from eligible candidate grid')
-            if estimates.get('quantizer')!={'format':'symmetric-row-smoothed-svd-fp32-v1','compensators':rank,
+            from benchmark_artifacts.qwen35_leapquant_tinybench.compress_state import FORMAT
+            quantizer = estimates.get('quantizer', {})
+            if quantizer.get('format') not in ('symmetric-row-smoothed-svd-fp32-v1', FORMAT) or quantizer!={'format':quantizer.get('format'),'compensators':rank,
                 'error':'compress(exact_state,b,rank).restore()-exact_state; sum over value channels, mean over common samples'}:
                 raise ValueError('Theoretical estimates use a different quantizer format or compensator count')
         baseline_rejection=None

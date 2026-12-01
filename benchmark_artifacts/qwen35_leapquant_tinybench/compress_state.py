@@ -12,6 +12,9 @@ from functools import lru_cache
 
 import torch
 
+# Identifies this exact callable; the full-SVD reference has a different identity.
+FORMAT = "symmetric-row-smoothed-power2-fixed-probe-fp32-v1"
+
 
 @dataclass(frozen=True)
 class CompressedState:

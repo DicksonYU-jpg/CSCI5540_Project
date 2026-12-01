@@ -1,4 +1,7 @@
 # CSCI5540_Project
+
+For the one-start recurrent-state experiment suite, follow the [setup and outcome table](docs/experiment-runbook.md), then run `.venv/bin/csci5540-study run --config study.toml` from a provisioned clean checkout. The same command resumes; CPU fixtures do not validate Docker or GPU production.
+
 ### Implementation of Quantization Methods
 - **Core Functionality:** Load a base model checkpoint (FP16), apply the selected quantization algorithm, and upload the quantized model to the Hugging Face Hub.
 - **Supported Methods:** AWQ, GPTQ, QuaRot, SpinQuant, and FlatQuant.
@@ -53,3 +56,5 @@ unchanged. See [usage, measurement and limitations](leapquant/README.md).
 The [Qwen3.5-0.8B tinyBenchmarks experiment](benchmark_artifacts/qwen35_leapquant_tinybench/)
 reports generated-answer accuracy, throughput, and peak memory for the H100
 LeapQuant window sweep and its baselines.
+
+The resumable Qwen3.5 recurrent-state study has a separate [one-start runbook](docs/experiment-runbook.md).

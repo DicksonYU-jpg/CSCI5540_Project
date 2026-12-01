@@ -1,0 +1,17 @@
+include README.md pyproject.toml
+include docs/experiment-runbook.md
+include docs/evaluator/Dockerfile docs/evaluator/evaluator.py docs/evaluator/supervisor.py
+exclude leapquant/benchmarks.py leapquant/evaluation.py leapquant/experiment.py
+recursive-exclude tests *.py
+include tests/test_study*.py
+prune agent
+prune .vscode
+prune .venv
+prune output
+prune build
+prune dist
+prune models
+prune checkpoints
+prune cache
+prune logs
+global-exclude __pycache__ *.py[cod] *.log *.safetensors *.pt *.pth *.bin

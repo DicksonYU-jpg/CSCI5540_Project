@@ -102,12 +102,16 @@ def candidate_metrics(estimates,bits,window,min_snr):
 
 
 @torch.inference_mode()
-def estimate_layer(sequences,bits,windows,rank):
+def estimate_layer(sequences,bits,windows,rank,*,compressor=compress,
+                   quantizer_format='symmetric-row-smoothed-svd-fp32-v1',initial_states=None):
     """One exact trajectory per example. Noise sampled on a common boundary union.
 
     Signal = exact final state minus full homogeneous GDN propagation from window
     start. That homogeneous path includes BOTH gate decay and delta-rule erasure.
     """
+    from benchmark_artifacts.qwen35_leapquant_tinybench.compress_state import compress as native_compress, FORMAT
+    if (compressor, quantizer_format) not in ((compress,'symmetric-row-smoothed-svd-fp32-v1'),(native_compress,FORMAT)):
+        raise ValueError('Compressor callable and quantizer identity must match exactly')
     if not sequences:raise ValueError('Theoretical calibration needs independent input sequences')
     eligible=[p for p in windows if all(len(trace)>2*p for _,trace in sequences)]
     if not eligible:raise ValueError('Theoretical calibration needs >2*p tokens per example')
@@ -121,14 +125,22 @@ def estimate_layer(sequences,bits,windows,rank):
     counts={p:0 for p in eligible};noise_positions=[];steps=0;noise_samples=0
     min_key=math.inf;max_key=0.;max_query=0.
     for identity,trace in sequences:
-        state=torch.zeros((1,heads,dk,dv),dtype=torch.float32)
+        state=(initial_states[identity].detach().cpu().float().clone() if initial_states is not None
+               else torch.zeros((1,heads,dk,dv),dtype=torch.float32))
+        if state.shape != (1,heads,dk,dv):raise ValueError('Invalid initial theoretical state')
         homogeneous={p:state.clone() for p in eligible}
         for t,(q,k,v,g,beta) in enumerate(trace):
             if (q.shape!=shape or k.shape!=shape or v.shape!=(1,heads,dv) or g.shape!=(1,heads) or beta.shape!=(1,heads)):
                 raise ValueError('Theoretical trace shape mismatch')
             if not all(bool(torch.isfinite(x).all()) for x in (q,k,v,g,beta)):raise ValueError('Theoretical traces must be finite')
             key_norm=k.double().square().sum(-1).sqrt()
-            if bool((key_norm>1.0001).any()):raise ValueError('Theoretical calibration requires epsilon-L2-normalized keys (norm <=1)')
+            if compressor is native_compress:
+                # Native BF16 normalization can round above unit norm. Preserve
+                # those exact runtime inputs and check the actual erasure spectrum:
+                # ||I-beta kk^T||_2 <=1 iff 0 <= beta*||k||^2 <=2.
+                if bool((beta.double()*key_norm.square()>2).any()):
+                    raise ValueError('Native theoretical trace has expansive delta erasure: beta*||k||^2 >2')
+            elif bool((key_norm>1.0001).any()):raise ValueError('Theoretical calibration requires epsilon-L2-normalized keys (norm <=1)')
             if bool((beta<0).any()) or bool((beta>=2).any()):raise ValueError('Theoretical beta must be in [0,2)')
             if bool((g>0).any()):raise ValueError('Theoretical log gates must be <=0')
             min_key=min(min_key,float(key_norm.min()));max_key=max(max_key,float(key_norm.max()))
@@ -140,7 +152,11 @@ def estimate_layer(sequences,bits,windows,rank):
                 return decayed-k.unsqueeze(-1)*(beta.unsqueeze(-1)*(decayed*k.unsqueeze(-1)).sum(-2)).unsqueeze(-2)
             decayed=state*decay
             delta=(v-(decayed*k.unsqueeze(-1)).sum(-2))*beta.unsqueeze(-1)
-            state=decayed+k.unsqueeze(-1)*delta.unsqueeze(-2)
+            if compressor is native_compress:
+                from benchmark_artifacts.qwen35_leapquant_tinybench.state_adapter import dense_update
+                state=dense_update(state,k,v,g,beta)
+            else:
+                state=decayed+k.unsqueeze(-1)*delta.unsqueeze(-2)
             for p in eligible:
                 homogeneous[p]=propagate(homogeneous[p])
                 if (t+1)%p==0:
@@ -149,7 +165,7 @@ def estimate_layer(sequences,bits,windows,rank):
             if any((t+1)%p==0 for p in eligible):
                 noise_samples+=1;noise_positions.append(dict(id=identity,token=t+1))
                 for b in bits:
-                    eta=compress(state,b,rank).restore()-state
+                    eta=compressor(state,b,rank).restore()-state
                     noise[b]+=eta[0].double().square().sum(-1)
     mean=(gate_sum/steps).tolist()
     estimates=dict(schema_version=1,channel_shape=[heads,dk],mean_log_alpha=mean,
@@ -160,11 +176,13 @@ def estimate_layer(sequences,bits,windows,rank):
         sequence_lengths=[dict(id=identity,tokens=len(trace)) for identity,trace in sequences],
         window_samples={str(p):counts[p] for p in eligible},
         observed_key_norm_min=min_key,observed_key_norm_max=max_key,observed_scaled_query_norm_max=max_query,
-        quantizer=dict(format='symmetric-row-smoothed-svd-fp32-v1',compensators=rank,
+        quantizer=dict(format=quantizer_format,compensators=rank,
             error='compress(exact_state,b,rank).restore()-exact_state; sum over value channels, mean over common samples'),
         sampling='union of complete eligible-window boundaries, common exact-state samples for all bits/windows; reset per example',
         signal='S_end - homogeneous FULL GDN propagation(S_start): includes gate and delta erasure; mean complete-window channel energy',
         gate_estimate='exp(mean log alpha), head-wise GDN gate broadcast to key channels',assumptions=ASSUMPTIONS)
+    if compressor is native_compress:
+        estimates['input_validation']='Actual native normalized inputs, including BF16 roundoff; beta*||k||^2<=2 validates nonexpansive delta erasure. Legacy unit-norm tolerance is unchanged.'
     return validate_estimates(estimates)
 
 

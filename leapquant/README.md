@@ -356,3 +356,5 @@ Sources: [LeapQuant](https://arxiv.org/abs/2609.38166),
 [upstream implementation](https://github.com/leapquant/LeapQuant),
 [Qwen3.5 model](https://huggingface.co/Qwen/Qwen3.5-0.8B-Base), and
 [HF Qwen3.5 implementation](https://github.com/huggingface/transformers/tree/v5.24.1/src/transformers/models/qwen3_5).
+
+For the native-prefill F/U/J/P/W/E study, use the [one-start experiment runbook](../docs/experiment-runbook.md).
