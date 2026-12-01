@@ -1,60 +1,61 @@
-# CSCI5540_Project
+# Qwen3.5 recurrent-state precision and window allocation
 
-For the one-start recurrent-state experiment suite, follow the [setup and outcome table](docs/experiment-runbook.md), then run `.venv/bin/csci5540-study run --config study.toml` from a provisioned clean checkout. The same command resumes; CPU fixtures do not validate Docker or GPU production.
+This study asks how to allocate recurrent-state precision and update windows
+across Qwen3.5 linear-attention layers under shared memory and precision budgets.
+Model weights stay BF16, the recurrence uses FP32, and full-attention KV stays
+native. The current pipeline does not quantize weights or full-attention KV.
 
-### Implementation of Quantization Methods
-- **Core Functionality:** Load a base model checkpoint (FP16), apply the selected quantization algorithm, and upload the quantized model to the Hugging Face Hub.
-- **Supported Methods:** AWQ, GPTQ, QuaRot, SpinQuant, and FlatQuant.
-- **Deliverable:** A `Quantizer` class initialized with the following parameters: `Quantizer(model_dir, quantization_method)`.
+The main model is `Qwen/Qwen3.5-9B`; `Qwen/Qwen3.5-0.8B` provides a confirmation
+panel. Each layer chooses a pair `(b, p)`: state precision `b` in {4, 6, 8} bits
+and update window `p` in {8, 16, 32}, with rank 6 compression. Offline calibration
+scores all nine candidates. The prescribed two-cap allocator selects layer
+choices without using held-out correctness.
 
-The current implementation exposes `run_awq`, `run_hqq`, `run_gptq`, `run_quarot`,
-`run_spinquant`, and `run_flatquant` in `quantizer/*_core.py`; the `Quantizer` class
-above remains a planned interface. Each runner accepts `(model_path, output_dir)`.
-`python main.py` runs all six methods against `./model/Qwen3.5-0.8B-base`.
+| Arm | Meaning |
+|---|---|
+| F | Full FP32 recurrent state; reference with unchanged BF16 model weights. |
+| U | Uniform state precision/window `(6, 16)` control. |
+| J | Joint precision/window allocation using the theoretical score. |
+| P | Precision allocation with window fixed at 16. |
+| W | Window allocation with precision fixed at 6. |
+| E | Joint allocation using empirical calibration error. |
 
-These are **floating-point fake-quantization research experiments**, not packed
-4-bit checkpoints. The new GPTQ, QuaRot, SpinQuant, and FlatQuant cores are
-weight-only, layer-local implementations/proxies, with explicit simplifications
-from the original papers. They do not provide the papers' full activation/KV-cache
-quantization or accelerated kernels. See [quantizer details](quantizer/README.md)
-for algorithms, usage, and validation, and [quickstart](quickstart.md) for setup.
+The 9B model uses all six arms; the 0.8B confirmation uses F/U/J. MATH-500 and
+MBPP+ measure generated-answer quality. PG19 streams support frozen-input
+recurrent-error diagnostics and matched fixed-work profiling. Error evidence
+separates initial, pre-compression and post-compression errors, recursion
+residuals and diagnostic theory proxies. Profiling measures prefill, cached
+decode, actual storage components and allocator peaks. Full/half admission
+freezes the prescribed membership; later overruns leave an incomplete study.
 
-### Independent KV cache quantization
+After provisioning local checkpoints, prepared inputs, a compatible GPU and a
+reviewed evaluator image, copy the [example config](leapquant/study/example.toml)
+to `study.toml`, set absolute paths, and use one command to start or resume:
 
-`kv_cache/` provides a packed 2/4-bit KIVI runtime cache, independent of weight
-quantization. Use it with an existing weight checkpoint to compose AWQ + KIVI or
-GPTQ + KIVI; the same boundary supports a future SmoothQuant runner. Qwen3.5
-hybrid linear-attention states remain native; only full-attention KV is compressed.
-See [KV cache usage and limitations](kv_cache/README.md). This is a portable
-reference implementation, not fused KIVI CUDA kernels or a speedup claim.
+```bash
+.venv/bin/csci5540-study run --config /absolute/path/study.toml
+```
 
-### Benchmark Evaluation Framework
-- **Core Functionality:** Load a quantized model checkpoint and a benchmark dataset from the Hugging Face Hub, then evaluate the model's performance using vLLM or an alternative inference framework.
-- **Benchmark Categories:** Mathematics, Coding, and General Knowledge (focusing on reasoning-intensive tasks).
-- **Deliverable:** An `Benchmark` class initialized with the following parameters: `Benchmark(model_dir, benchmark_dir)`.
+Follow the [experiment runbook](docs/experiment-runbook.md) for setup, exit codes,
+source identity, admission, isolation and recovery. The [metrics inventory](docs/metrics.md)
+describes exactly what raw evidence is saved and what can be regenerated.
+The [configuration fields](leapquant/study/config.py) define operational settings;
+the scientific protocol remains prescribed in code. `plan`, `status` and `report`
+use the same entry point without loading checkpoints.
 
-### Evaluate the Quantization Metrics
-- **Core Functionality:** Compare the model before and after quantization using certain metrics
-- **Metric Types:** Compression Rate, Latency/Speed up
-- **Deliverable:**  A `Evaluator` class initialized with the following parameters: `Evaluator(original_model_dir, quant_model_dir, metric)`
+Actual storage uses int8 containers plus FP32 scales, smoothing, compensators
+and update buffers. Reported low-bit packed bytes are hypothetical, and do not
+establish packed-kernel speedup. Memory components are end-of-work snapshots
+plus allocator peaks, not per-token traces. Diagnostic profiling scopes overlap
+and cannot be added to reconstruct primary wall time.
 
-### Current Responsibilities
-- Dickson
-- Kelvin
-- Justin
-- Qing
+Local CPU tests and random tiny-model smoke checks validate mechanics only.
+Production checkpoints, prepared benchmark data, BF16 GPU performance, H100
+execution and evaluator container isolation have not been validated here; no
+benchmark results or GPU speedup are claimed. Paired item bootstrap uncertainty
+at one sampling seed does not establish robustness across experiment seeds.
 
-### LeapQuant recurrent-state experiment
-
-`leapquant/` provides a Qwen3.5 numerical reference with independently switchable
-globally buffer-budgeted, offline-calibrated fixed per-layer window sizes and mixed 4/6/8-bit state precision, plus controlled one-shot
-and repeated-quantization diagnostics and separate tinyMMLU/tinyGSM8k benchmark
-calibration/evaluation. tinyMMLU reports raw zero-shot label-likelihood accuracy;
-tinyGSM8k currently reports prompt fidelity only. It leaves weights and full-attention KV
-unchanged. See [usage, measurement and limitations](leapquant/README.md).
-
-The [Qwen3.5-0.8B tinyBenchmarks experiment](benchmark_artifacts/qwen35_leapquant_tinybench/)
-reports generated-answer accuracy, throughput, and peak memory for the H100
-LeapQuant window sweep and its baselines.
-
-The resumable Qwen3.5 recurrent-state study has a separate [one-start runbook](docs/experiment-runbook.md).
+The [numerical package overview](leapquant/README.md) links retained reference
+validation. Earlier weight/KV and tiny benchmark workflows are preserved in the
+[historical archive](archive/README.md); reproducing them requires their original
+commit, including shared runtime files.

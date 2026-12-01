@@ -1,9 +1,11 @@
 include README.md pyproject.toml
-include docs/experiment-runbook.md
+include docs/experiment-runbook.md docs/metrics.md
 include docs/evaluator/Dockerfile docs/evaluator/evaluator.py docs/evaluator/supervisor.py
 exclude leapquant/benchmarks.py leapquant/evaluation.py leapquant/experiment.py
 recursive-exclude tests *.py
 include tests/test_study*.py
+# Archive preservation checks require the repository-only historical files.
+exclude tests/test_study_layout.py
 prune agent
 prune .vscode
 prune .venv
@@ -15,3 +17,4 @@ prune checkpoints
 prune cache
 prune logs
 global-exclude __pycache__ *.py[cod] *.log *.safetensors *.pt *.pth *.bin
+prune archive

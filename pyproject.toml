@@ -25,3 +25,7 @@ namespaces = true
 
 [tool.setuptools.exclude-package-data]
 "*" = ["*.json", "*.ipynb", "*.safetensors", "*.pt"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+norecursedirs = ["archive"]
