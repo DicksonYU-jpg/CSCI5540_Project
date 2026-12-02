@@ -25,23 +25,32 @@ MBPP+ measure generated-answer quality. PG19 streams support frozen-input
 recurrent-error diagnostics and matched fixed-work profiling. Error evidence
 separates initial, pre-compression and post-compression errors, recursion
 residuals and diagnostic theory proxies. Profiling measures prefill, cached
-decode, actual storage components and allocator peaks. Full/half admission
-freezes the prescribed membership; later overruns leave an incomplete study.
+decode, actual storage components and allocator peaks. Preparation recommends
+Full/Half and stops. An explicit operator choice freezes membership; later
+overruns leave an incomplete study, never an automatic tier downgrade.
 
 After provisioning local checkpoints, prepared inputs, a compatible GPU and a
 reviewed evaluator image, copy the [example config](leapquant/study/example.toml)
-to `study.toml`, set absolute paths, and use one command to start or resume:
+to `study.toml`, set absolute paths, and use the two-stage workflow:
 
 ```bash
-.venv/bin/csci5540-study run --config /absolute/path/study.toml
+.venv/bin/csci5540-study prepare --config /absolute/path/study.toml
+# STOP: inspect run_dir/exports/decision.md, then choose one fitting tier.
+.venv/bin/csci5540-study run --config /absolute/path/study.toml --tier full
+# Use --tier half instead if chosen; after approval, plain run resumes.
 ```
 
-Follow the [experiment runbook](docs/experiment-runbook.md) for setup, exit codes,
+Use the short [operator guide](docs/groupmate-guide.md) first and the
+[experiment runbook](docs/experiment-runbook.md) for setup, exit codes,
 source identity, admission, isolation and recovery. The [metrics inventory](docs/metrics.md)
 describes exactly what raw evidence is saved and what can be regenerated.
 The [configuration fields](leapquant/study/config.py) define operational settings;
 the scientific protocol remains prescribed in code. `plan`, `status` and `report`
 use the same entry point without loading checkpoints.
+
+The [theory-selection note](docs/theory-selection.md) explains the implemented
+calibrated proxy and the proposed p=64 extension. That extension and an additional
+held-out candidate panel are not implemented; agree changes before calibration.
 
 Actual storage uses int8 containers plus FP32 scales, smoothing, compensators
 and update buffers. Reported low-bit packed bytes are hypothetical, and do not

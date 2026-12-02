@@ -3,7 +3,7 @@
 The current research pipeline is [`leapquant.study`](study/): a resumable
 Qwen3.5 study of per-layer recurrent-state precision and update windows, with
 unchanged BF16 weights and native full-attention KV. See the
-[study overview](../README.md), [runbook](../docs/experiment-runbook.md),
+[study overview](../README.md), [two-stage operator guide](../docs/groupmate-guide.md), [runbook](../docs/experiment-runbook.md),
 [configuration](study/example.toml) and [saved metrics](../docs/metrics.md).
 
 The numerical core, Qwen adapter, calibration, budget, theory, policy, benchmark,

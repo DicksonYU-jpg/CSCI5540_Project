@@ -141,13 +141,15 @@ def summarize(store):
     for p in profile_groups.values():p['decode_tokens_per_second']=p['cached_token_work']/p['decode_seconds'] if p['decode_seconds'] else None
     return dict(label=state.get('label','Production study records; validation scope recorded separately'),status=actual_status,declared_status=state.get('status'),
         execution_source=state.get('execution_source'),report_source=identity(),
+        preparation_complete=bool(state.get('preparation_completed_at')),preparation_completed_at=state.get('preparation_completed_at'),
+        decision_pending=state.get('decision_pending',False),operator_selection=state.get('operator_selection'),
         tier=state.get('tier'),quality=groups,paired=paired,cross_model=cross,cross_model_degradation=degradation,spending=store.spending(),
         throughput=dict(generated_tokens=tokens,batch_seconds=seconds,tokens_per_second=tokens/seconds if seconds else None,
             convention='Sum tokens / sum batch wall seconds, each physical batch counted once'),
         profiles=profiles,profile_groups=profile_groups,profile_diagnostics=profile_diagnostics,errors=errors,
         allocations=allocations,numerical_mechanics=numerical,measured_cost_seconds=measured_categories,
         calibration_candidates=calibration_candidates,pilot_diagnostics=pilot_diagnostics,grader_cost_probes=grader_cost_probes,startup_gates=startup_gates,
-        pending_inventory=pending,missing_records=missing_records,admission=state.get('admission'),
+        pending_inventory=pending,missing_records=missing_records,admission=store.admission(state),
         failure=state.get('failure'),complete=state.get('status')=='complete' and not pending and not missing_records and bool(groups))
 
 
@@ -158,7 +160,8 @@ def export(store):
     with (dest/'quality.csv').open('w',newline='') as f:
         writer=csv.DictWriter(f,fieldnames=fields,extrasaction='ignore');writer.writeheader();writer.writerows(result['quality'])
     lines=[f"Study status: {result['status']}",result['label'],
-           f"Tier: {result['tier']}; complete: {result['complete']}",
+           f"Selected tier: {result['tier']}; main complete: {result['complete']}",
+           f"Preparation complete: {result['preparation_complete']}; decision pending: {result['decision_pending']}",
            'Quality denominators include all frozen tasks. Missing grades never disappear from planned denominators.',
            'Paired intervals use seed0/2000 item resamples at one sampling seed; they do not measure run-seed robustness.',
            'Logical packed bytes are hypothetical. Actual int8 containers and GPU peaks are separate.',
@@ -182,7 +185,41 @@ def export(store):
     (dest/'quality.svg').write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="700" height="{100+len(bars)*24}">'
         f'<text x="10" y="22">{escape(result["label"])}</text><text x="10" y="42">Status: {escape(result["status"])}; correct / planned</text>'+''.join(bars)+'</svg>')
     detailed_exports(result,dest)
+    decision_export(result,dest)
     return result
+
+
+def decision_export(result,dest):
+    admission=result.get('admission')
+    if not admission:return
+    if admission.get('support')=='legacy-read-only':
+        (dest/'decision.md').write_text(
+            '# Legacy admission (read-only)\n\n'
+            'This historical forecast does not establish explicit operator approval or current tier eligibility.\n'
+            'Execution is unsupported; the saved forecast is available in report.json.\n')
+        return
+    current=admission['current']
+    lines=['# Operator decision', '',
+        f"Preparation complete: {result['preparation_complete']} at {result['preparation_completed_at']}.",
+        f"Main study complete: {result['complete']}. Decision pending: {result['decision_pending']}.",
+        f"Preparation recommendation: {admission['recommendation'] or 'neither'}; current recommendation: {current['recommendation'] or 'neither'}.",
+        f"Selected tier: {result['tier'] or 'none'}. A recommendation is not approval.", '',
+        '| Tier | Main generations | Forecast seconds | Safety + reserve required seconds | Fits now |',
+        '|---|---:|---:|---:|---|']
+    for tier in ('full','half'):
+        lines.append(f"| {tier} | {admission['generation_counts'][tier]} | {admission['seconds'][tier]:.3f} | {admission['required_seconds'][tier]:.3f} | {current['fits'][tier]} |")
+    lines += ['', f"Safety factor: {admission['safety_factor']}; reserve seconds: {admission['reserve_seconds']}.",
+        f"Measured spending seconds: {current['spending']['measured_seconds']}; charged seconds: {current['spending']['charged_seconds']}.",
+        f"Current cumulative remaining seconds: {current['cumulative_remaining_seconds']:.3f}; deadline remaining seconds: {current['deadline_remaining_seconds']:.3f}; effective remaining seconds: {current['remaining_seconds']:.3f}.",
+        f"Budget: {current['budget']}. Budget checked at {current['utc']}.",
+        'Counts exclude preparation and pilots. Timing and mechanics do not establish benchmark quality or theory validity.', '',
+        'After inspecting report.json components/assumptions, replace PATH with your absolute configuration path:',
+        '```bash', 'csci5540-study run --config PATH --tier full',
+        'csci5540-study run --config PATH --tier half', '```',
+        'Choose only a fitting tier. Half is allowed when full is recommended. If neither fits, stop; do not force-run.',
+        'To extend: increase cumulative available_hours and/or deadline in PATH, then retry the chosen command with --extend-budget.',
+        'An approved frozen study resumes with csci5540-study run --config PATH; tier changes are rejected.']
+    (dest/'decision.md').write_text('\n'.join(lines)+'\n')
 
 
 def _csv(path,rows,fields):
@@ -273,6 +310,7 @@ def _error_svg(path,rows,model,layer,source):
 def refresh_spending(store,result):
     """Close the report attempt before publishing its final budget metadata."""
     result['spending']=store.spending()
+    result['admission']=store.admission()
     categories={}
     for event in store.events():
         if event['event']=='end':
@@ -281,6 +319,7 @@ def refresh_spending(store,result):
     result['measured_cost_seconds']=categories
     dest=store.root/'exports'
     atomic(dest/'report.json',result)
+    decision_export(result,dest)
     _csv(dest/'measured-costs.csv',[dict(stage=k,measured_seconds=v) for k,v in sorted(categories.items())],['stage','measured_seconds'])
     path=dest/'report.md'
     lines=path.read_text().splitlines()

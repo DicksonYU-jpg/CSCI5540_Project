@@ -1,4 +1,4 @@
-"""The one-start state machine. Main panels execute only after measured admission."""
+"""Preparation pauses for explicit operator approval before frozen main panels."""
 import math
 from pathlib import Path
 import time
@@ -405,11 +405,57 @@ class Suite:
                     or state['resolved']['policies'][model]!=calibration['policies']):
                 raise ValueError('Frozen policies conflict with committed calibration identity/allocation')
 
-    def run(self,*,extend=False):
+    def validate_approval(self,state):
+        selection=state.get('operator_selection')
+        admission=state.get('admission',{})
+        if (not state.get('preparation_completed_at') or state.get('decision_pending') is not False
+                or not isinstance(selection,dict) or selection.get('tier')!=state.get('tier')
+                or selection.get('mechanism')!='run --tier' or not selection.get('utc')
+                or selection.get('preparation_completed_at')!=state['preparation_completed_at']):
+            raise ValueError('Missing or inconsistent explicit operator approval; reports remain available')
+        forecast=selection.get('forecast',{})
+        tier=state['tier']
+        if (not isinstance(forecast,dict) or tier not in ('full','half')
+                or not isinstance(forecast.get('required_seconds'),dict)
+                or forecast.get('seconds')!=admission.get('seconds')
+                or forecast.get('required_seconds')!=admission.get('required_seconds')
+                or forecast.get('generation_counts')!=admission.get('generation_counts')
+                or forecast.get('safety_factor')!=self.config.safety_factor
+                or forecast.get('reserve_seconds')!=self.config.reserve_hours*3600):
+            raise ValueError('Operator approval forecast conflicts with frozen admission')
+        current=forecast.get('current',{})
+        if (not isinstance(current,dict) or not isinstance(current.get('fits'),dict)
+                or not current['fits'].get(tier) or
+                forecast['required_seconds'][tier]>current.get('remaining_seconds',-1)):
+            raise ValueError('Operator approval lacks a fitting contemporaneous budget')
+
+    def pending(self,state):
+        recommendation=self.store.admission(state)['current']['recommendation']
+        state.update(status='awaiting-decision' if recommendation else 'insufficient-budget',
+                     failure=None if recommendation else 'Neither full nor half fits measured conservative projection plus reserve')
+        self.store.save(state)
+        return self.report()
+
+    def run(self,*,extend=False,tier=None,prepare_only=False):
+        if tier not in (None,'full','half'):raise ValueError('Tier must be full or half')
+        if prepare_only and tier is not None:raise ValueError('Preparation cannot include a tier selection; use run after preparation')
         with self.store.writer():
             state=self.store.configure(self.config,extend)
+            if prepare_only and (state['freeze'] or state['status']=='complete'):
+                raise ValueError('Preparation cannot continue a frozen/started/complete study; use run')
+            if tier is not None and state['freeze'] and tier!=state.get('tier'):
+                raise ValueError('Requested tier conflicts with frozen operator selection')
+            if tier is not None and not state['freeze'] and not state.get('preparation_completed_at'):
+                raise ValueError('Advance approval refused: complete prepare, inspect decision.md, then run --tier')
             if state['status']=='complete':return self.report()
-            if state['status']=='insufficient-budget' and not extend:return self.report()
+            if state.get('admission') and 'required_seconds' not in state['admission']:
+                raise ValueError('Legacy admission is read-only; execution unsupported; reports remain available')
+            if state['freeze']:self.validate_approval(state)
+            ready=bool(state.get('preparation_completed_at'))
+            if ready and not state['freeze']:
+                if tier is None:return self.pending(state)
+                if not self.store.admission(state)['current']['fits'][tier]:
+                    raise ValueError(f'Requested {tier} tier does not fit current safety+reserve budget; decision remains pending; use --extend-budget after increasing limits')
             try:
                 # This check never executes candidate/reference code. It checks daemon/image metadata.
                 self.evaluator=Evaluator(self.config.sandbox,ownership_path=self.store.root/'evaluator-owned.json')
@@ -424,6 +470,7 @@ class Suite:
                     raise ValueError('Evaluator capability/image changed after resolution')
                 state['resolved']['evaluator']=isolation;self.store.save(state)
                 if not Path(self.config.inputs).exists():
+                    if ready:raise ValueError('Prepared inputs missing after completed preparation')
                     def prepare_inputs(end):
                         from transformers import AutoTokenizer
                         tokenizers={n:AutoTokenizer.from_pretrained(self.config.models[n].path,local_files_only=True,trust_remote_code=False,token=False) for n in MODELS}
@@ -441,7 +488,7 @@ class Suite:
                         test={m:[s['id'] for s in data['tokens'][m]['test']] for m in MODELS})
                     if 'inputs' in state['resolved'] and state['resolved']['inputs']!=facts:raise ValueError('Prepared source identities changed')
                     state['resolved']['inputs']=facts;self.store.save(state)
-                if not state['freeze']:
+                if not state['freeze'] and not ready:
                     self.grader_probes(data)
                     while True:
                         try:
@@ -455,17 +502,36 @@ class Suite:
                             state['resolved']['batch_size']=batch//2;self.store.save(state)
                             if self.runtime:self.runtime.close();self.runtime=None;self.loaded=None
                     estimate=self.estimate(data,state)
-                    tier=choose_tier(estimate['seconds'],self.store.remaining(self.config),self.config.safety_factor,self.config.reserve_hours*3600)
-                    state['admission']=dict(estimate,remaining_seconds=self.store.remaining(self.config),tier=tier)
-                    if tier is None:
-                        state.update(status='insufficient-budget',failure='Neither full nor half fits measured conservative projection plus reserve')
-                        self.store.save(state);self.close();return self.report()
+                    # Include completed cleanup in the preparation spending snapshot.
+                    self.close()
+                    with self.store.attempt('preparation/cleanup',self.config,seconds=CLEANUP_SECONDS,reserve=False,admit=False):
+                        self.evaluator.reconcile()
+                    remaining=self.store.remaining(self.config)
+                    recommendation=choose_tier(estimate['seconds'],remaining,self.config.safety_factor,self.config.reserve_hours*3600)
+                    state['preparation_completed_at']=self.store.utc()
+                    state['admission']=dict(estimate,utc=state['preparation_completed_at'],
+                        safety_factor=self.config.safety_factor,reserve_seconds=self.config.reserve_hours*3600,
+                        required_seconds={t:estimate['seconds'][t]*self.config.safety_factor+self.config.reserve_hours*3600 for t in ('full','half')},
+                        generation_counts={t:len(quality_tasks(list(data['math']),list(data['code']),t)) for t in ('full','half')},
+                        remaining_seconds=remaining,spending=self.store.spending(),budget=state['budget'],recommendation=recommendation)
+                    state.update(tier=None,freeze=False,decision_pending=True)
+                    return self.pending(state)
+                if not state['freeze']:
+                    # Revalidate durable prerequisites, without repeating completed pilots.
+                    self.grading_forecast(data)
                     with self.store.attempt('freeze/source',self.config,seconds=30,reserve=False):
                         execution_identity(self.store,state)
-                    state.update(tier=tier,freeze=True,status='incomplete')
-                    state['resolved']['quality_tasks']=quality_tasks(list(data['math']),list(data['code']),tier)
-                    state['resolved']['sampling']=SAMPLING
-                    self.store.save(state)
+                    forecast=self.store.admission(state)
+                    if not forecast['current']['fits'][tier]:
+                        raise ValueError(f'Requested {tier} tier no longer fits current safety+reserve budget; decision remains pending')
+                    approved=dict(state,tier=tier,freeze=True,status='incomplete',failure=None,decision_pending=False,
+                        resolved=dict(state['resolved'],quality_tasks=quality_tasks(list(data['math']),list(data['code']),tier),sampling=SAMPLING),
+                        operator_selection=dict(tier=tier,utc=self.store.utc(),mechanism='run --tier',
+                            preparation_completed_at=state['preparation_completed_at'],forecast=forecast))
+                    self.validate_approval(approved)
+                    self.validate_frozen(data,approved)
+                    # Approval, tier, membership and sampling commit in one atomic state replacement.
+                    self.store.save(approved);state=approved
                 self.validate_frozen(data,state)
                 self.quality(data,state)
                 self.diagnostics(data,state)
@@ -475,7 +541,8 @@ class Suite:
                 if missing:raise RuntimeError(f'Incomplete required panel inventory: {missing[:5]}')
                 state.update(status='complete',failure=None);self.store.save(state)
             except BaseException as e:
-                state.update(status='incomplete',failure=f'{type(e).__name__}: {e}');self.store.save(state)
+                status=state['status'] if state.get('decision_pending') else 'incomplete'
+                state.update(status=status,failure=f'{type(e).__name__}: {e}');self.store.save(state)
                 # The same command resumes committed stages; reports remain provider-free.
                 self.close();self.report()
                 raise

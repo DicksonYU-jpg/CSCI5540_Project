@@ -111,6 +111,29 @@ class Store:
         deadline=datetime.fromisoformat(config.deadline).timestamp()-self.clock()
         return max(0,min(cumulative,deadline))
 
+    def admission(self,state=None):
+        """Current budget view of the saved preparation forecast; no external work."""
+        state=self.state() if state is None else state
+        saved=state.get('admission')
+        if not saved:return None
+        if 'required_seconds' not in saved:
+            # Historical forecasts carry no explicit approval or current fit proof.
+            return dict(support='legacy-read-only',saved=saved,current={})
+        budget=state['budget'];spending=self.spending()
+        cumulative=max(0,budget['available_hours']*3600-spending['charged_seconds'])
+        deadline=max(0,datetime.fromisoformat(budget['deadline']).timestamp()-self.clock())
+        remaining=min(cumulative,deadline)
+        requirements=saved['required_seconds']
+        fits={tier:requirements[tier]<=remaining for tier in ('full','half')}
+        recommendation=next((tier for tier in ('full','half') if fits[tier]),None)
+        return dict(saved,current=dict(utc=self.utc(),budget=budget,spending=spending,
+            cumulative_remaining_seconds=cumulative,deadline_remaining_seconds=deadline,
+            remaining_seconds=remaining,fits=fits,recommendation=recommendation),
+            selected_tier=state.get('tier'),pending_decision=state.get('decision_pending',False))
+
+    def utc(self):
+        return datetime.fromtimestamp(self.clock(),timezone.utc).isoformat()
+
     def configure(self,config,extend=False):
         state=self.state()
         if state:

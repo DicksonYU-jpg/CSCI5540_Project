@@ -1,5 +1,6 @@
 # Canonical settings are documented as dataclass fields in leapquant/study/config.py.
-# One start after provisioning; use the same command to resume.
+# After provisioning: prepare --config PATH, inspect decision.md, then run --tier full|half.
+# Preparation halts; a recommendation is not approval. After approval, plain run resumes.
 run_dir = "output/study/run"
 inputs = "output/study/inputs.json"
 prepare = false # Set true to explicitly prepare the pinned public sources if inputs are missing.
