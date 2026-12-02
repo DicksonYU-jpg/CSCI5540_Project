@@ -7,8 +7,8 @@ native. The current pipeline does not quantize weights or full-attention KV.
 
 The main model is `Qwen/Qwen3.5-9B`; `Qwen/Qwen3.5-0.8B` provides a confirmation
 panel. Each layer chooses a pair `(b, p)`: state precision `b` in {4, 6, 8} bits
-and update window `p` in {8, 16, 32}, with rank 6 compression. Offline calibration
-scores all nine candidates. The prescribed two-cap allocator selects layer
+and update window `p` in {8, 16, 32, 64}, with rank 6 compression. Offline calibration
+scores all 12 candidates. The prescribed two-cap allocator selects layer
 choices without using held-out correctness.
 
 | Arm | Meaning |
@@ -49,8 +49,15 @@ the scientific protocol remains prescribed in code. `plan`, `status` and `report
 use the same entry point without loading checkpoints.
 
 The [theory-selection note](docs/theory-selection.md) explains the implemented
-calibrated proxy and the proposed p=64 extension. That extension and an additional
-held-out candidate panel are not implemented; agree changes before calibration.
+calibrated absolute state-energy surrogate and the approved 12-pair grid. Both
+tiers retain a frozen-input replay of all 12 pairs on the first two reserved 9B
+PG19 TEST books, using the first 2048 recurrent updates after the 32-token prefill.
+This is numerical analysis; Full/Half quality counts remain 3834/1917.
+`theory-grid.csv`, `theory-grid-ranking.csv` and `theory-grid.svg` retain per-layer
+energy comparisons, conditional ranks and a summed-layer energy heatmap. The
+proxy is neither an accuracy theorem nor a guaranteed bound. Calibration and
+all-pair timing pilots are charged preparation work; the full panel starts only
+after a subsequent explicit `run --tier` approval.
 
 Actual storage uses int8 containers plus FP32 scales, smoothing, compensators
 and update buffers. Reported low-bit packed bytes are hypothetical, and do not

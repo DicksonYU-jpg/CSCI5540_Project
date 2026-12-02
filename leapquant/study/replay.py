@@ -1,5 +1,6 @@
 """Chunked frozen-input capture, common compressor calibration and GDN diagnostics."""
 import math
+import json
 import os
 from pathlib import Path
 import torch
@@ -7,7 +8,7 @@ from benchmark_artifacts.qwen35_leapquant_tinybench.compress_state import compre
 from benchmark_artifacts.qwen35_leapquant_tinybench.state_adapter import _Window,dense_update
 from leapquant.theory import estimate_layer, candidate_metrics,validate_estimates
 from leapquant.budget import candidate_options, reference_budget, solve_mckp_two, allocation_report, costs
-from .config import BITS, WINDOWS, RANK, MIN_SNR
+from .config import BITS, WINDOWS, RANK, MIN_SNR, candidate_pairs
 from .store import atomic, read
 
 
@@ -19,6 +20,11 @@ def _sync_directory(path):
 
 def _tensor(path,value):
     path=Path(path);tmp=path.with_name(path.name+'.pending')
+    if path.exists():
+        previous=torch.load(path,weights_only=True,map_location='cpu')
+        if set(previous)!=set(value) or any(not torch.equal(previous[k],v) if isinstance(v,torch.Tensor) else previous[k]!=v for k,v in value.items()):
+            raise ValueError('Immutable tensor evidence conflict')
+        return
     torch.save(value,tmp)
     with tmp.open('rb') as f:os.fsync(f.fileno())
     os.replace(tmp,path);_sync_directory(path.parent)
@@ -128,10 +134,11 @@ class Trace:
         if seen<self.length:raise ValueError('Truncated trace')
 
 
-def release_trace(path,summary_path):
+def release_trace(path,summary_path,additional_summaries=()):
     """Only named regenerable chunks from this committed capture may be removed."""
     path=Path(path)
     if not Path(summary_path).is_file():raise ValueError('Durable summary required before trace cleanup')
+    if any(not Path(p).is_file() for p in additional_summaries):raise ValueError('Both panel summaries required before trace cleanup')
     manifest=read(path/'manifest.json')
     for names in manifest['files'].values():
         for name in names:
@@ -158,6 +165,7 @@ def replay(trace,bits,window,*,curve_path=None,theory=None,selected=False,eviden
     lag_current_sum=torch.zeros_like(noise_sum) if selected else None
     lag_previous_sum=torch.zeros_like(noise_sum) if selected else None
     noise_count=0;cross=correlation=0.;proxy_exceed=0;proxy_sum=0.;curve=[]
+    post_energy=0.;post_count=0
     innovation_energy=adjacent_current=adjacent_previous=delta_erasure=0.;adjacent_pairs=0
     evidence={'initial_error_first_two_heads':error[:,:2].clone()} if selected else {}
     if selected and curve_identity is not None:evidence.update(identity=curve_identity,steps=len(trace))
@@ -200,6 +208,7 @@ def replay(trace,bits,window,*,curve_path=None,theory=None,selected=False,eviden
             re=float(_Window._readout(q,exact).double().square().sum())
             se=float(after.double().square().sum());energy=float(exact.double().square().sum())
             out_error+=oe;out_energy+=re;state_error+=se;state_energy+=energy
+            if bits and t%window==0:post_energy+=se;post_count+=1
             # Observed-innovation ex-post norm envelope, including E0, decay AND delta erasure.
             # Use the actual spectrum, retaining native normalization roundoff.
             if bool((beta<0).any() or (beta>=2).any()) or not bool(torch.isfinite(k).all()):
@@ -221,7 +230,7 @@ def replay(trace,bits,window,*,curve_path=None,theory=None,selected=False,eviden
                 if t in (window,2*window):
                     evidence[f'innovation_step_{t}']=eta.float().clone()
                     evidence[f'pre_error_step_{t}']=(pre-exact)[:,:2].clone()
-            if proxy is not None:proxy_exceed+=int(se>proxy);proxy_sum+=se/max(proxy,1e-300)
+            if proxy is not None:proxy_exceed+=int(se>proxy);proxy_sum+=(se/proxy if proxy>0 else 0.)
             row=dict(step=t,output_error=oe,output_reference_energy=re,state_error=se,state_reference_energy=energy,
                      pre_state_error=float((pre-exact).double().square().sum()),innovation_energy=float(innovation.double().square().sum()),
                      recursion_residual=float(residual.abs().max()),recursion_residual_max=max_residual,
@@ -237,7 +246,12 @@ def replay(trace,bits,window,*,curve_path=None,theory=None,selected=False,eviden
             import os
             stream.flush();os.fsync(stream.fileno());stream.close()
     if curve_path:
-        os.replace(str(curve_path)+'.pending',curve_path);_sync_directory(Path(curve_path).parent)
+        pending=Path(str(curve_path)+'.pending')
+        if Path(curve_path).exists():
+            if pending.read_bytes()!=Path(curve_path).read_bytes():raise ValueError('Immutable raw curve conflict')
+            pending.unlink()
+        else:os.replace(pending,curve_path)
+        _sync_directory(Path(curve_path).parent)
     if selected and evidence_path:
         Path(evidence_path).parent.mkdir(parents=True,exist_ok=True)
         evidence['mean_innovation_first_two_heads']=(noise_sum/max(noise_count,1))[:,:2]
@@ -250,9 +264,13 @@ def replay(trace,bits,window,*,curve_path=None,theory=None,selected=False,eviden
         centered_previous=max(0,adjacent_previous-float(lag_previous_sum.square().sum())/adjacent_pairs)
         if centered_current and centered_previous:lag_correlation=centered_cross/math.sqrt(centered_current*centered_previous)
     return dict(steps=len(trace),bits=bits,window=window,rank=RANK,format=FORMAT if bits else 'fp32',
+        calibrated_score=proxy,state_error_mean=state_error/len(trace),
+        post_boundary_state_error_sum=post_energy,post_boundary_count=post_count,
+        post_boundary_state_error_mean=post_energy/post_count if post_count else None,
+        proxy_ratio_reason="zero proxy" if proxy==0 else None,
         initial_state_error=initial_error,output_squared_error=out_error,output_reference_energy=out_energy,
         output_relative_mse=out_error/max(out_energy,1e-30),state_squared_error=state_error,state_reference_energy=state_energy,
-        recursion_residual=max_residual,readout_roundoff_residual=max_readout_residual,ex_post_norm_bound=bound,proxy_ratio_mean=proxy_sum/len(trace) if proxy is not None else None,
+        recursion_residual=max_residual,readout_roundoff_residual=max_readout_residual,ex_post_norm_bound=bound,proxy_ratio_mean=proxy_sum/len(trace) if proxy is not None and proxy>0 else None,
         proxy_exceedances=proxy_exceed if proxy is not None else None,
         proxy_window_outside_calibration_grid=proxy_extrapolated,
         diagnostic_heads=list(range(min(2,exact.shape[1]))) if selected else [],innovation_samples=noise_count,
@@ -276,15 +294,14 @@ def calibrate_measurements(paths,signature):
         initials={identity:trace.initial() for identity,trace in sequences}
         estimates=estimate_layer(sequences,BITS,WINDOWS,RANK,compressor=compress,quantizer_format=FORMAT,initial_states=initials)
         candidates=[]
-        for b in BITS:
-            for p in WINDOWS:
-                rows=[replay(trace,b,p) for _,trace in sequences]
-                n=sum(r['output_squared_error'] for r in rows);d=sum(r['output_reference_energy'] for r in rows)
-                candidates.append(dict(bits=b,window=p,eligible=True,output_relative_mse=n/max(d,1e-30),
-                    squared_error=n,reference_energy=d,scored_samples=sum(r['steps'] for r in rows),
-                    initial_state_squared_error=sum(r['initial_state_error'] for r in rows),
-                    modeled_steady_window_packed_bytes=costs(shape,b,p,RANK)['state'],
-                    theoretical=candidate_metrics(estimates,b,p,MIN_SNR)))
+        for b,p in candidate_pairs():
+            rows=[replay(trace,b,p) for _,trace in sequences]
+            n=sum(r['output_squared_error'] for r in rows);d=sum(r['output_reference_energy'] for r in rows)
+            candidates.append(dict(bits=b,window=p,eligible=True,output_relative_mse=n/max(d,1e-30),
+                squared_error=n,reference_energy=d,scored_samples=sum(r['steps'] for r in rows),
+                initial_state_squared_error=sum(r['initial_state_error'] for r in rows),
+                modeled_steady_window_packed_bytes=costs(shape,b,p,RANK)['state'],
+                theoretical=candidate_metrics(estimates,b,p,MIN_SNR)))
         layers[idx]=dict(theory=estimates,candidates=candidates)
     return layers
 
@@ -312,3 +329,61 @@ def allocate(layers,signature,*,arms=('F','U','J','P','W','E')):
 
 def calibrate(paths,signature):
     return allocate(calibrate_measurements(paths,signature),signature)
+
+
+def panel_identity(trace,manifest,model,source,idx,arm,panel,prefill,steps):
+    return dict(panel=panel,model=model,source=source,layer=idx,arm=arm,
+        capture_identity=manifest['identity'],prefill=prefill,steps=steps,
+        manifest=f'{trace}/manifest.json',initial_state=f'{trace}/initial-{idx}.pt')
+
+
+def run_panel(store,state,path,model,book,calibration,once,*,pilot=False):
+    """Each cell constructs its own Trace and starts from the retained initial state."""
+    protocol=state['scientific']['protocol'];spec=protocol['theory_grid']
+    if model!=spec['model'] or not 0<=book<spec['books']:raise ValueError('Grid model/book outside frozen panel')
+    namespace='pilot-theory-grid' if pilot else 'theory-grid'
+    prefix=f'{namespace}/{model}/book-{book}';summary_key=prefix+'/summary'
+    if store.has(summary_key):return store.get(summary_key)
+    steps=spec['pilot_steps'] if pilot else spec['steps']
+    manifest=read(Path(path)/'manifest.json')
+    if manifest['steps']<steps:raise ValueError('Grid prefix exceeds captured steps')
+    trace=str(Path(path).relative_to(store.root));prefill=spec['prefill']
+    source_tokens=manifest['tokens'][:prefill+steps]
+    if len(source_tokens)!=prefill+steps:raise ValueError('Incomplete source prefix')
+    source=manifest['identity']['id'];layers=calibration['layers'];selected=sorted(layers,key=int)[:2];rows=[]
+    for b,p in candidate_pairs(protocol):
+        arm=f'{b}:{p}'
+        for idx in sorted(layers,key=int):
+            key=f'{prefix}/{b}-{p}/layer-{idx}'
+            curve=store.root/'curves'/namespace/model/f'book-{book}'/f'{b}-{p}'/f'layer-{idx}.jsonl'
+            evidence=curve.with_suffix('.pt') if idx in selected else None
+            def cell(end,idx=idx,b=b,p=p,arm=arm,curve=curve,evidence=evidence):
+                identity=panel_identity(trace,manifest,model,source,idx,arm,namespace,prefill,steps)
+                result=replay(Trace(path,idx,steps),b,p,curve_path=curve,theory=layers[idx]['theory'],
+                    selected=idx in selected,evidence_path=evidence,curve_identity=identity)
+                result.update(identity=identity,trace=str(Path(path).relative_to(store.root)))
+                for field in ('curves','evidence'):
+                    if result.get(field):result[field]=str(Path(result[field]).relative_to(store.root))
+                return result
+            result=once(key,cell)
+            rows.append(dict(layer=idx,arm=arm,**result))
+    return once(summary_key,lambda end:dict(panel=namespace,model=model,book=book,source=source,trace=trace,
+        manifest=f'{trace}/manifest.json',prefill=prefill,steps=steps,source_tokens=source_tokens,layers=rows))
+
+
+def measured_cost(store,state,durations):
+    spec=state['scientific']['protocol'].get('theory_grid')
+    if not spec:return 0.
+    model=spec['model'];layers=store.get(f'geometry/{model}')['signature']['linear_layers']
+    if not layers:raise ValueError('Missing grid pilot geometry')
+    total=0.
+    for b,p in candidate_pairs(state['scientific']['protocol']):
+        for idx in layers:
+            key=f'pilot-theory-grid/{model}/book-0/{b}-{p}/layer-{idx}'
+            if not store.has(key) or key not in durations:raise ValueError('Missing measured theory-grid pilot cell/timing: '+key)
+            seconds=durations[key]
+            if type(seconds) not in (int,float) or not math.isfinite(seconds) or seconds<0:raise ValueError('Invalid grid pilot timing')
+            row=store.get(key)
+            if (row.get('bits'),row.get('window'),row.get('steps'))!=(b,p,spec['pilot_steps']):raise ValueError('Wrong grid pilot cell')
+            total+=seconds
+    return total*spec['books']*spec['steps']/spec['pilot_steps']

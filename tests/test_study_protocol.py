@@ -111,7 +111,7 @@ def test_atomic_immutable_record_resume_and_writer_lock(tmp_path):
     assert load('leapquant/study/example.toml').scientific()==Config().scientific()
 
 
-def test_stratified_measured_projection_ragged_batches_and_pilot_costs(tmp_path):
+def test_stratified_measured_projection_ragged_batches_and_pilot_costs(tmp_path,monkeypatch):
     from leapquant.study.suite import Suite
     from leapquant.study.config import ARMS,MODELS
     store=Store(tmp_path);config=Config(run_dir=str(tmp_path))
@@ -130,6 +130,13 @@ def test_stratified_measured_projection_ragged_batches_and_pilot_costs(tmp_path)
             for stage,seconds in stages:
                 store.journal(dict(event='start',attempt=stage,key=stage,reservation=5))
                 store.journal(dict(event='end',attempt=stage,key=stage,seconds=seconds,outcome='ok'))
+        from leapquant.study.config import candidate_pairs
+        store.put('geometry/9B',dict(signature=dict(linear_layers={'0':{}})))
+        for b,p in candidate_pairs():
+            key=f'pilot-theory-grid/9B/book-0/{b}-{p}/layer-0'
+            store.put(key,dict(bits=b,window=p,steps=256))
+            store.journal(dict(event='start',attempt=key,key=key,reservation=5))
+            store.journal(dict(event='end',attempt=key,key=key,seconds=1.,outcome='ok'))
         from leapquant.study.tasks import probe_ids
         for workload in ('math','code'):
             for item_id in probe_ids(data[workload]):
@@ -137,7 +144,7 @@ def test_stratified_measured_projection_ragged_batches_and_pilot_costs(tmp_path)
         result=Suite(config,store=store).estimate(data,state)
         assert result['components']['full']['strata']['9B/F/code']['batches']==95
         assert result['components']['half']['strata']['9B/F/code']['batches']==48
-        for key in ('diagnostics','profiles','model_loads'):
+        for key in ('diagnostics','profiles','model_loads','theory_grid'):
             assert result['components']['half'][key]==result['components']['full'][key]>0
         assert result['seconds']['full']>result['seconds']['half']
         assert choose_tier(result['seconds'],120*3600)=='full'
@@ -147,7 +154,16 @@ def test_stratified_measured_projection_ragged_batches_and_pilot_costs(tmp_path)
         assert choose_tier(result['seconds'],required_full)== 'full'
         assert choose_tier(result['seconds'],required_half)== 'half'
         assert choose_tier(result['seconds'],required_half-1) is None
-        assert store.spending()['measured_seconds']==21
+        assert store.spending()['measured_seconds']==33
+        assert result['components']['full']['theory_grid']==12*2*2048/256
+        events=store.events();key='pilot-theory-grid/9B/book-0/4-8/layer-0'
+        # A committed cell with an unclosed attempt uses its full reservation.
+        monkeypatch.setattr(store,'events',lambda:[e for e in events if not (e['event']=='end' and e['key']==key)])
+        unclosed=Suite(config,store=store).estimate(data,state)
+        assert unclosed['components']['full']['theory_grid']==(11+5)*2*2048/256
+        assert unclosed['components']['full']['theory_grid']==unclosed['components']['half']['theory_grid']
+        monkeypatch.setattr(store,'events',lambda:[e for e in events if e['key']!=key])
+        with pytest.raises(ValueError,match='Missing measured theory-grid'):Suite(config,store=store).estimate(data,state)
 
 
 def test_torn_journal_tail_and_budget_settings_rejected(tmp_path):

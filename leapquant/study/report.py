@@ -2,6 +2,8 @@
 import csv
 import itertools
 import json
+import math
+from .config import candidate_pairs
 from pathlib import Path
 import random
 from .store import atomic, read
@@ -27,20 +29,31 @@ def _candidate_rows(model,layer,table):
     return rows
 
 
+def _finite_json(value):
+    if isinstance(value,float):return math.isfinite(value)
+    if isinstance(value,dict):return all(_finite_json(v) for v in value.values())
+    if isinstance(value,list):return all(_finite_json(v) for v in value)
+    return True
+
+
 def summarize(store):
     state=store.state();expected=state.get('resolved',{}).get('quality_tasks',[])
     expected_groups={}
     for task in expected:
         key=(task['model'],task['arm'],task['workload'])
         expected_groups[key]=expected_groups.get(key,0)+1
-    samples={};batches=[];grades={};profiles=[];errors=[];allocations={};profile_diagnostics=[];numerical={};calibration_candidates=[];pilot_diagnostics=[];grader_cost_probes=[];startup_gates=[];invalid_records=[]
+    samples={};batches=[];grades={};profiles=[];errors=[];allocations={};profile_diagnostics=[];numerical={};calibration_candidates=[];pilot_diagnostics=[];grader_cost_probes=[];startup_gates=[];invalid_records=[];grid_summaries=[];grid_pilots=[]
     for path in sorted((store.root/'records').rglob('*.json')):
         relative=str(path.relative_to(store.root/'records'))
-        try:r=read(path)
+        try:
+            r=read(path)
+            if not _finite_json(r):raise ValueError('Nonfinite raw record')
         except (OSError,ValueError):
             invalid_records.append(relative+':malformed');continue
         if relative.startswith('startup/') or relative=='smoke/startup.json':
             startup_gates.append(dict(model=relative.split('/')[1].removesuffix('.json') if relative.startswith('startup/') else 'synthetic-tiny',**r))
+        elif relative.startswith('theory-grid/') and relative.endswith('/summary.json'):grid_summaries.append(r)
+        elif relative.startswith('pilot-theory-grid/') and '/layer-' in relative:grid_pilots.append(dict(record=relative,**r))
         elif relative.startswith('grader-cost/'):grader_cost_probes.append(r)
         elif relative.startswith('quality/'):
             batches.append({k:r[k] for k in ('generation_seconds','generated_tokens')})
@@ -146,6 +159,7 @@ def summarize(store):
         tier=state.get('tier'),quality=groups,paired=paired,cross_model=cross,cross_model_degradation=degradation,spending=store.spending(),
         throughput=dict(generated_tokens=tokens,batch_seconds=seconds,tokens_per_second=tokens/seconds if seconds else None,
             convention='Sum tokens / sum batch wall seconds, each physical batch counted once'),
+        theory_grid_summaries=grid_summaries,theory_grid_pilots=grid_pilots,
         profiles=profiles,profile_groups=profile_groups,profile_diagnostics=profile_diagnostics,errors=errors,
         allocations=allocations,numerical_mechanics=numerical,measured_cost_seconds=measured_categories,
         calibration_candidates=calibration_candidates,pilot_diagnostics=pilot_diagnostics,grader_cost_probes=grader_cost_probes,startup_gates=startup_gates,
@@ -172,6 +186,7 @@ def export(store):
     lines+=['',f"Spending: {result['spending']}",f"Throughput: {result['throughput']}",
             f"Diagnostics: {len(result['errors'])} committed long-stream summaries; {len(result['profiles'])} primary fixed-work repeats; {len(result['profile_groups'])} cells.",
             f"Startup gates: {len(result['startup_gates'])}; tolerances and maximum absolute/relative errors are in startup.csv and report.json.",
+            f"Theory grid: {len(result['theory_grid_summaries'])} committed book summaries; {len(result['theory_grid_pilots'])} pilot cells.",
             f"Calibration: {len(result['calibration_candidates'])} candidate rows; {len(result['pilot_diagnostics'])} development replay summaries.",
             f"Incomplete inventory: {result['pending_inventory']}",f"Missing panel records: {result['missing_records']}",f"Admission: {result['admission']}",f"Failure: {result['failure']}"]
     (dest/'report.md').write_text('\n'.join(lines)+'\n')
@@ -184,6 +199,8 @@ def export(store):
                     f'<rect x="150" y="{y}" width="{value*400:.3f}" height="16" fill="#237a93"/>')
     (dest/'quality.svg').write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="700" height="{100+len(bars)*24}">'
         f'<text x="10" y="22">{escape(result["label"])}</text><text x="10" y="42">Status: {escape(result["status"])}; correct / planned</text>'+''.join(bars)+'</svg>')
+    result["theory_grid"]=export_grid(store,store.state(),dest,result["label"])
+    atomic(dest/"report.json",result)
     detailed_exports(result,dest)
     decision_export(result,dest)
     return result
@@ -324,3 +341,92 @@ def refresh_spending(store,result):
     path=dest/'report.md'
     lines=path.read_text().splitlines()
     path.write_text('\n'.join(f"Spending: {result['spending']}" if line.startswith('Spending:') else line for line in lines)+'\n')
+
+
+def _ranks(values):
+    ordered=sorted(range(len(values)),key=values.__getitem__);ranks=[0.]*len(values);start=0
+    while start<len(values):
+        end=start+1
+        while end<len(values) and values[ordered[end]]==values[ordered[start]]:end+=1
+        for i in ordered[start:end]:ranks[i]=(start+end-1)/2+1
+        start=end
+    return ranks
+
+
+def spearman(predicted,observed):
+    if any(not isinstance(v,(int,float)) or not math.isfinite(v) for v in predicted+observed):return None,'nonfinite'
+    x,y=_ranks(predicted),_ranks(observed);n=len(x)
+    if not n:return None,'partial'
+    x=[v-sum(x)/n for v in x];y=[v-sum(y)/n for v in y]
+    denom=math.sqrt(sum(v*v for v in x)*sum(v*v for v in y))
+    return (sum(a*b for a,b in zip(x,y))/denom,None) if denom else (None,'constant')
+
+
+def export_grid(store,state,dest,label):
+    from .inventory import error_book_missing
+    spec=state.get('scientific',{}).get('protocol',{}).get('theory_grid')
+    if not spec:return dict(rows=[],ranking=[])
+    protocol=state['scientific']['protocol'];pairs=candidate_pairs(protocol);model=spec['model']
+    try:layers=sorted(store.get(f'geometry/{model}')['signature']['linear_layers'],key=int)
+    except (OSError,KeyError,TypeError,ValueError):layers=[]
+    rows=[];rankings=[];aggregates={};sources=[]
+    for book in range(spec['books']):
+        try:summary=store.get(f'theory-grid/{model}/book-{book}/summary');source=summary['source'];raw=summary['layers']
+        except (OSError,KeyError,TypeError,ValueError):source='missing';raw=[]
+        if not isinstance(raw,list) or any(not isinstance(r,dict) for r in raw):raw=[]
+        sources.append(source)
+        failures=error_book_missing(store,state,model,book,panel='theory-grid')
+        valid={}
+        for idx in layers:
+            group=[]
+            for b,p in pairs:
+                matches=[r for r in raw if r.get('layer')==idx and r.get('arm')==f'{b}:{p}']
+                cell_ok=len(matches)==1 and not any('membership' in f or 'missing-or-malformed' in f or f':{b}:{p}/layer-{idx}:' in f for f in failures)
+                if not cell_ok:continue
+                r=matches[0];score=r['calibrated_score'];post=r['post_boundary_state_error_mean']
+                row=dict(model=model,book=book,source=source,**r,coverage='complete',
+                    post_energy_to_proxy=post/score if score and post is not None else None,
+                    ratio_reason='zero proxy' if score==0 else 'no post-boundary steps' if post is None else None)
+                rows.append(row);group.append(row);valid[idx,b,p]=row
+            rho,reason=(None,'partial') if len(group)!=len(pairs) else spearman([r['calibrated_score'] for r in group],[r['post_boundary_state_error_mean'] for r in group])
+            rankings.append(dict(model=model,book=book,source=source,layer=idx,expected=len(pairs),covered=len(group),spearman=rho,reason=reason,validation_failures=[f for f in failures if f'/layer-{idx}:' in f or 'membership' in f or 'missing-or-malformed' in f],scope='Descriptive conditional rank; absolute state energy; no p-value'))
+        for b,p in pairs:
+            cells=[valid.get((idx,b,p)) for idx in layers]
+            complete=bool(layers) and all(c is not None and c['post_boundary_state_error_mean'] is not None for c in cells)
+            aggregates[book,b,p]=dict(covered=sum(c is not None for c in cells),expected=len(layers),
+                predicted=sum(c['calibrated_score'] for c in cells) if complete else None,
+                observed=sum(c['post_boundary_state_error_mean'] for c in cells) if complete else None)
+    def write(name,data,defaults):
+        fields=list(dict.fromkeys(defaults+[k for r in data for k in r]))
+        with (dest/name).open('w',newline='') as f:
+            writer=csv.DictWriter(f,fieldnames=fields);writer.writeheader();writer.writerows(data)
+    write('theory-grid.csv',rows,['model','book','source','layer','bits','window','calibrated_score','state_error_mean','post_boundary_state_error_mean','post_boundary_count'])
+    write('theory-grid-ranking.csv',rankings,['model','book','source','layer','expected','covered','spearman','reason'])
+    heatmap(dest/'theory-grid.svg',protocol,aggregates,sources,label)
+    return dict(rows=rows,ranking=rankings)
+
+
+def heatmap(path,protocol,values,sources,label):
+    from html import escape
+    spec=protocol['theory_grid'];bits=protocol['bits'];windows=protocol['windows'];parts=[]
+    parts.append('<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="650" viewBox="0 0 1100 650"><rect width="1100" height="650" fill="white"/>')
+    def text(x,y,value,size=13):parts.append(f'<text x="{x}" y="{y}" font-family="sans-serif" font-size="{size}">{escape(str(value))}</text>')
+    text(15,23,label);text(15,45,'Summed layer energy: calibrated steady proxy vs observed POST-BOUNDARY mean; raw per-layer CSV authoritative')
+    text(15,65,'POST-BOUNDARY: t=p,2p,...,floor(T/p)*p after compression; count=floor(T/p), excludes t=0. E0/transients remain; proxy is a surrogate.')
+    for book in range(spec['books']):
+        y0=100+book*235;source=sources[book];text(15,y0,f'Book {book}: {source}')
+        positive=[c[k] for (i,b,p),c in values.items() if i==book for k in ('predicted','observed') if c[k] is not None and c[k]>0]
+        lo=min(map(math.log10,positive)) if positive else 0.;hi=max(map(math.log10,positive)) if positive else 1.
+        text(15,y0+20,f'Common log10 color scale: {lo:.3g} to {hi:.3g}; zero = white; missing = gray')
+        for col,quantity in enumerate(('predicted','observed')):
+            x0=110+col*490;text(x0,y0+42,quantity+' summed layer energy')
+            for j,p in enumerate(windows):text(x0+j*100+22,y0+62,f'p={p}')
+            for i,b in enumerate(bits):
+                text(x0-55,y0+91+i*40,f'b={b}')
+                for j,p in enumerate(windows):
+                    c=values[book,b,p];v=c[quantity];x=x0+j*100;y=y0+72+i*40
+                    a=(math.log10(v)-lo)/(hi-lo) if v is not None and v>0 and hi>lo else .5
+                    color='#ddd' if v is None else '#fff' if v==0 else f'rgb({int(235-180*a)},{int(245-110*a)},235)'
+                    parts.append(f'<rect x="{x}" y="{y}" width="98" height="38" fill="{color}" stroke="white" data-book="{book}" data-bits="{b}" data-window="{p}" data-quantity="{quantity}" data-value="{v}"/>')
+                    text(x+5,y+16,'missing' if v is None else f'{v:.6g}',12);text(x+5,y+31,f'layers {c["covered"]}/{c["expected"]}',10)
+    parts.append('</svg>');Path(path).write_text(''.join(parts))

@@ -1,6 +1,6 @@
 # Operator guide: prepare, inspect, then choose
 
-Use a clean checkout of the agreed revision. `csci5540-study --help` must list `prepare`; older revisions automatically admitted a tier and are not this workflow. Finalize the scientific matrix **before calibration**. The current implemented grid is b={4,6,8}, p={8,16,32}; p=64 is a proposal, not an enabled setting. See [theory and grid discussion](theory-selection.md).
+Use a clean checkout of the agreed revision. `csci5540-study --help` must list `prepare`; older revisions automatically admitted a tier and are not this workflow. Finalize the scientific matrix **before calibration**. The approved implemented grid is b={4,6,8}, p={8,16,32,64} (12 pairs). Both tiers keep the complete new numerical replay panel, with unchanged quality counts. See [theory and grid discussion](theory-selection.md).
 
 ## Before either step
 
@@ -54,3 +54,7 @@ After approval, the last command resumes the frozen tier and preserves completed
 Exit 2 means a prerequisite/invalid decision/runtime error; 3 means neither tier fits; 4 means budget stop/incomplete execution. Check the message, not just the exit code. Accept completion only when report/status shows `complete=true` with no missing required records; inspect quality denominators, failures and truncations before interpreting results. An honest partial run must be reported as partial.
 
 Back up **both** the complete `run_dir` and the configured `inputs` JSON, plus matching source/checkpoints/evaluator identity. Exports alone are insufficient; see [saved metrics](metrics.md). Historical auto-admitted runs remain readable, but execution must use their original matching checkout, not fabricated manual approval.
+
+Inspect `exports/theory-grid.csv`, `theory-grid-ranking.csv` and `theory-grid.svg` after approved main execution. The panel reuses captures from the first two reserved9B PG19 TEST books and replays all12 pairs over2048 updates after32-token prefill, on every actual linear layer. It measures frozen-input state error, not12 new quality arms. The heatmap sums layer proxy/POST-BOUNDARY mean energy only when every layer is present; missing cells stay missing. Per-layer CSV and raw curves are authoritative. Proxy magnitude is an absolute state-energy surrogate, not an accuracy guarantee. E0, bias/correlation and transient effects remain diagnostic limitations.
+
+Preparation charges expanded calibration and measures256-step pilots for every pair/layer using the existing diagnostic capture. The separate `theory_grid` forecast is the same in Full/Half; missing measured cells block recommendation. Policies commit before timing pilots. Full held-out replay requires the subsequent explicit tier choice; a recommendation alone never starts it. Historical reports use their saved scientific protocol.

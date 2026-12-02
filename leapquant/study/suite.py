@@ -2,14 +2,15 @@
 import math
 from pathlib import Path
 import time
-from .config import ARMS, MODELS, SAMPLING, quality_tasks, profile_cells, error_policies
+from .config import ARMS, MODELS, SAMPLING, quality_tasks, profile_cells, error_policies, candidate_pairs
 from .store import Store, BudgetStop, read, choose_tier
 from .tasks import Evaluator, prepare, validate_inputs, prompt, grade_math, extract_code, fixed_source, CLEANUP_SECONDS
 from .report import export,refresh_spending
 
 
 def plan(config):
-    return dict(protocol=config.scientific()['protocol'],counts={t:len(quality_tasks([f'm{i:03}' for i in range(500)],
+    return dict(candidate_count=len(candidate_pairs()),candidate_pairs=[dict(bits=b,window=p) for b,p in candidate_pairs()],
+        protocol=config.scientific()['protocol'],counts={t:len(quality_tasks([f'm{i:03}' for i in range(500)],
                 [f'c{i:03}' for i in range(378)],t)) for t in ('full','half')},
         profile_cells=profile_cells(),run_dir=config.run_dir,prepared_inputs_exist=Path(config.inputs).is_file(),
         preparation_enabled=config.prepare,remaining_limit_hours=config.available_hours,
@@ -155,7 +156,8 @@ class Suite:
                 self.once(f'pilotprofile/b{batch}/{name}/{arm}',lambda end,policy=policy:runtime.fixed_work(
                     fixed_source(data,name),policy,dict(batch=1,prompt=32,decode=32),instrument=True,cutoff=end))
             # A representative disk capture/replay at actual state dimensions supplies diagnostics cost estimates.
-            path=self.capture(name,data['tokens'][name]['test'][0],'diagnostic-pilot',0,256)
+            pilot_steps=state['scientific']['protocol']['theory_grid']['pilot_steps']
+            path=self.capture(name,data['tokens'][name]['test'][0],'diagnostic-pilot',0,pilot_steps)
             for idx in runtime.signature['linear_layers']:
                 for arm in error_policies(name,0):
                     if arm=='F':b,p=None,16
@@ -165,6 +167,9 @@ class Suite:
                     curve=self.store.root/'pilot-curves'/name/arm.replace(':','-')/f'layer-{idx}.jsonl'
                     self.once(f'pilotreplay/{name}/{arm.replace(":","-")}/layer-{idx}',
                               lambda end,idx=idx,b=b,p=p,curve=curve:replay(Trace(path,idx),b,p,curve_path=curve))
+            if name==state['scientific']['protocol']['theory_grid']['model']:
+                from .replay import run_panel
+                run_panel(self.store,state,path,name,0,calibration,self.once,pilot=True)
         return batch
 
     def workload_pilot(self,runtime,bank,name,arm,workload,policy,batch):
@@ -273,6 +278,8 @@ class Suite:
                     if not observed:raise ValueError('Missing measured per-step compression replay pilot')
                     per_step=sum(observed)
                     diagnostics+=per_step*2*2048/256
+            from .replay import measured_cost
+            theory_grid=measured_cost(self.store,state,durations)
             profiles=0.
             for cell in profile_cells():
                 measured=self.store.get(f'pilotwork/b{batch}/9B/{cell["arm"]}')
@@ -285,16 +292,17 @@ class Suite:
                 diagnostic+=max(measured['decode_seconds']*scale,instrument['decode_seconds']/32*256*cell['batch'])
                 profiles+=primary*6+diagnostic
             loads=6*max([v for k,v in durations.items() if k.startswith('load/')]+[0])
-            components[tier]=dict(quality=quality,grading=grading,diagnostics=diagnostics,profiles=profiles,
+            components[tier]=dict(theory_grid=theory_grid,quality=quality,grading=grading,diagnostics=diagnostics,profiles=profiles,
                                   model_loads=loads,strata=strata)
-            totals[tier]=quality+grading+diagnostics+profiles+loads
+            totals[tier]=quality+grading+diagnostics+theory_grid+profiles+loads
         return dict(seconds=totals,components=components,grader_seconds_per_item=grader_costs,assumptions=[
             '512-token development outputs are timing-only; generation projected to the unchanged8192 cap.',
             'Maximum measured decode time per forward from workload pilots and forced8192-context passes.',
             'Additional context-growth multiplier1+(longest_prompt+8192)/8192; uncertainty remains GPU/workload-specific.',
             'Prefill uses the larger of observed workload-scaled cost and full8192-token measured prefill (quadratic extrapolation for longer prompts).',
             'Grading forecast uses2x maximum of8 deterministic reference-only whole requests per benchmark, capped by hard timeout plus cleanup; uncertain forecast, not guaranteed generated-candidate cost. Probes/setup/failed attempts already spent.',
-            'Diagnostics scale actual-geometry capture/replay measurements; no held-out correctness enters admission.'])
+            'Diagnostics scale actual-geometry capture/replay measurements; no held-out correctness enters admission.',
+            'Theory-grid scales exact pair/layer timings by books*steps/pilot_steps, equally in Full/Half; existing captures are reused. Expanded calibration and pilots are already charged preparation work.'])
 
     def quality(self,data,state):
         batch=state['resolved']['batch_size'];tasks=state['resolved']['quality_tasks']
@@ -341,13 +349,24 @@ class Suite:
     def diagnostics(self,data,state):
         from .replay import Trace,replay,release_trace
         for name in MODELS:
-            nbooks=8 if name=='9B' else 2
+            error_spec=state['scientific']['protocol']['error']
+            nbooks=error_spec['primary_books' if name=='9B' else 'secondary_books']
+            if not nbooks:continue
             calibration=self.store.get(f'calibration/{name}/summary')
             for book in range(nbooks):
                 summary_key=f'error/{name}/book-{book}/summary'
-                if self.store.has(summary_key):continue
+                panel=state['scientific']['protocol'].get('theory_grid')
+                grid_required=panel and name==panel['model'] and book<panel['books']
+                grid_key=f'theory-grid/{name}/book-{book}/summary'
+                if self.store.has(summary_key) and (not grid_required or self.store.has(grid_key)):
+                    capture_key=f'capture/{name}/test-{book}'
+                    if self.store.has(capture_key):
+                        saved_path=self.store.get(capture_key)['path']
+                        if not read(Path(saved_path)/'manifest.json').get('traces_deleted'):
+                            release_trace(saved_path,self.store.path(summary_key),[self.store.path(grid_key)] if grid_required else [])
+                    continue
                 stream=data['tokens'][name]['test'][book]
-                path=self.capture(name,stream,'test',book,8192)
+                path=self.capture(name,stream,'test',book,error_spec['steps'])
                 layers=calibration['layers'];selected=sorted(layers,key=int)[:2]
                 summaries=[]
                 for arm in error_policies(name,book):
@@ -369,7 +388,10 @@ class Suite:
                         r=self.once(key,replay_layer)
                         summaries.append(dict(layer=idx,arm=arm,**r))
                 self.once(summary_key,lambda end:dict(model=name,source=stream['id'],layers=summaries))
-                release_trace(path,self.store.path(summary_key))
+                if grid_required:
+                    from .replay import run_panel
+                    run_panel(self.store,state,path,name,book,calibration,self.once)
+                release_trace(path,self.store.path(summary_key),[self.store.path(grid_key)] if grid_required else [])
         for cell in profile_cells():
             runtime=None;name=f'{cell["arm"]}/b{cell["batch"]}-p{cell["prompt"]}'
             policy=state['resolved']['policies']['9B'][cell['arm']]

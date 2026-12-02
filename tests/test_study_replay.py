@@ -10,7 +10,7 @@ from benchmark_artifacts.qwen35_leapquant_tinybench.compress_state import compre
 from leapquant.budget import costs
 
 
-def capture_fixture(path,length=96,chunk=7):
+def capture_fixture(path,length=160,chunk=7):
     rng=torch.Generator().manual_seed(72)
     signature=dict(linear_layers={str(i):dict(num_value_heads=2,num_key_heads=1,key_dim=8,value_dim=8) for i in range(3)})
     capture=Capture(path,signature,dict(id='synthetic-numerical'),list(range(length+32)),chunk)
@@ -28,13 +28,13 @@ def capture_fixture(path,length=96,chunk=7):
 def test_chunk_bounds_initial_reset_exact_compressor_identity_allocation_and_native_adapter(tmp_path):
     path=tmp_path/'trace';signature=capture_fixture(path)
     manifest=read(path/'manifest.json')
-    assert manifest['steps']==96 and manifest['chunk_size']==7
+    assert manifest['steps']==160 and manifest['chunk_size']==7
     for names in manifest['files'].values():
         for name in names:
             chunk=torch.load(path/name,weights_only=True)
             assert max(x.shape[0] for x in chunk)<=7
     trace=Trace(path,'0')
-    assert len(list(trace))==96 and torch.count_nonzero(trace.initial())>0
+    assert len(list(trace))==160 and torch.count_nonzero(trace.initial())>0
     a=replay(trace,6,16,selected=True,curve_path=tmp_path/'curve.jsonl')
     b=replay(trace,6,16,selected=True)
     assert a['output_squared_error']==b['output_squared_error']>0
@@ -43,7 +43,7 @@ def test_chunk_bounds_initial_reset_exact_compressor_identity_allocation_and_nat
     assert a['initial_state_error']==pytest.approx(float((compress(initial,6,6).restore()-initial).double().square().sum()))
     calibrated=calibrate([path],signature)
     for i,layer in calibrated['layers'].items():
-        assert len(layer['candidates'])==9
+        assert len(layer['candidates'])==12
         assert layer['theory']['quantizer']['format']==FORMAT
         for candidate in layer['candidates']:
             assert candidate['modeled_steady_window_packed_bytes']==costs(signature['linear_layers'][i],candidate['bits'],candidate['window'],6)['state']
@@ -74,7 +74,7 @@ def test_chunk_bounds_initial_reset_exact_compressor_identity_allocation_and_nat
     (tmp_path/'summary.json').write_text(json.dumps(a))
     release_trace(path,tmp_path/'summary.json')
     assert (path/'initial-0.pt').is_file() and not any(path.glob('layer-*.pt'))
-    assert read(path/'manifest.json')['tokens']==list(range(128))
+    assert read(path/'manifest.json')['tokens']==list(range(192))
     assert scratch_bytes(signature,96)>0
 
 
@@ -94,7 +94,7 @@ def test_capture_incomplete_short_chunk_and_smoke_resume_exports(tmp_path):
     assert saved==(tmp_path/'smoke'/'records'/'smoke'/'generation.json').read_bytes()
     assert (tmp_path/'smoke'/'exports'/'report.json').exists()
     report=read(tmp_path/'smoke'/'exports'/'report.json')
-    assert 'synthetic-tiny' in report['allocations'] and len(report['calibration_candidates'])==27
+    assert 'synthetic-tiny' in report['allocations'] and len(report['calibration_candidates'])==36
     assert not report['complete'] and 'NOT benchmark' in report['label']
 
 
@@ -141,7 +141,7 @@ def test_interrupted_capture_cleanup_only_owns_recognized_chunks_and_norm_envelo
     extra.unlink();reset_incomplete_capture(path,identity,sig,tokens)
     assert not path.exists()
     path=tmp_path/'complete';capture_fixture(path)
-    with pytest.raises(ValueError):reset_incomplete_capture(path,dict(id='synthetic-numerical'),read(path/'manifest.json')['signature'],list(range(128)))
+    with pytest.raises(ValueError):reset_incomplete_capture(path,dict(id='synthetic-numerical'),read(path/'manifest.json')['signature'],list(range(192)))
     result=replay(Trace(path,'0'),4,8,curve_path=tmp_path/'norm.jsonl',selected=True,evidence_path=tmp_path/'evidence.pt')
     assert result['evidence'] and Path(result['evidence']).is_file()
     for line in (tmp_path/'norm.jsonl').read_text().splitlines():
@@ -160,7 +160,7 @@ def test_bf16_native_capture_calibration_preserves_rounded_keys(tmp_path):
         if hasattr(m,'recurrent_gated_delta_rule'):m.in_proj_qkv.weight.mul_(10)
     runtime=Runtime(model,TinyTokenizer(),'cpu')
     path=tmp_path/'bf16'
-    runtime.capture(dict(id='synthetic-bf16-rounded',tokens=[(i*7)%94+1 for i in range(112)]),path,steps=80,chunk=11)
+    runtime.capture(dict(id='synthetic-bf16-rounded',tokens=[(i*7)%94+1 for i in range(192)]),path,steps=160,chunk=11)
     calibrated=calibrate([path],runtime.signature)
     assert max(l['theory']['observed_key_norm_max'] for l in calibrated['layers'].values())>1.0001
     assert all('beta*||k||^2<=2' in l['theory']['input_validation'] for l in calibrated['layers'].values())

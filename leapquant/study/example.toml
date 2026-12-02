@@ -34,3 +34,10 @@ pids = 128
 scratch_mb = 256
 wall_seconds = 180 # Hard request deadline, independent container PID1 watchdog; maximum7200.
 output_bytes = 1048576
+
+# Scientific grid (fixed in code): b={4,6,8}, p={8,16,32,64}; 12 candidates.
+# Both tiers retain all12-pair9B replay: first2 reserved TEST books,32 prefill +2048 updates.
+# Calibration/pilot work is charged first;256-step grid pilots reuse diagnostic capture.
+# Separate theory_grid forecast is equal in Full/Half; quality counts remain3834/1917.
+# Preparation stops for a subsequent explicit run --tier; recommendation is not approval.
+# Exports: theory-grid.csv, theory-grid-ranking.csv, theory-grid.svg (state energy surrogate).

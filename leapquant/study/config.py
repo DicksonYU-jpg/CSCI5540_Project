@@ -8,7 +8,7 @@ import tomllib
 
 MODELS = ('9B', '0.8B')
 ARMS = {'9B': ('F', 'U', 'J', 'P', 'W', 'E'), '0.8B': ('F', 'U', 'J')}
-BITS, WINDOWS, RANK, MIN_SNR = (4, 6, 8), (8, 16, 32), 6, 10.0
+BITS, WINDOWS, RANK, MIN_SNR = (4, 6, 8), (8, 16, 32, 64), 6, 10.0
 SAMPLING = dict(thinking=True, root_seed=0, max_new_tokens=8192, temperature=1.,
                 top_p=.95, top_k=20, presence_penalty=1.5)
 
@@ -91,6 +91,12 @@ def load(path):
     return Config(**d).validate()
 
 
+def candidate_pairs(saved=None):
+    """One canonical Cartesian grid; reports use the frozen protocol."""
+    return [(b,p) for b in (saved["bits"] if saved is not None else BITS)
+            for p in (saved["windows"] if saved is not None else WINDOWS)]
+
+
 def protocol():
     from benchmark_artifacts.qwen35_leapquant_tinybench.compress_state import FORMAT
     return dict(models=MODELS, arms=ARMS, bits=BITS, windows=WINDOWS, rank=RANK, min_snr=MIN_SNR,
@@ -101,6 +107,7 @@ def protocol():
                     min_time_limit=1.,gt_time_limit_factor=4.,math_parser_seconds=5,math_verify_seconds=5,
                     code_prompt='EvalPlus task prompt stripped plus newline, in thinking chat',code_extraction='EvalPlus sanitize on post-thinking final text'),
                 calibration=dict(natural=4, reasoning=4,prefill=32,steps=2048),
+                theory_grid=dict(model="9B",books=2,prefill=32,steps=2048,pilot_steps=256),
                 error=dict(primary_books=8,secondary_books=2,prefill=32,steps=8192),
                 profile=dict(cells=12,warmups_per_cell=1,repeats_per_cell=5,cached_forwards=256))
 
@@ -151,9 +158,13 @@ def required_records(state):
     for (model,arm,workload),n in groups.items():
         for i in range((n+batch-1)//batch):
             for stage in ('quality','grades'):keys.append(f'{stage}/{model}/{arm}/{workload}/batch-{i:04}')
-    for model,books in [('9B',8),('0.8B',2)]:
+    saved=state['scientific']['protocol']
+    for model,books in [('9B',saved['error']['primary_books']),('0.8B',saved['error']['secondary_books'])]:
         keys.extend([f'geometry/{model}',f'startup/{model}',f'calibration/{model}/summary'])
         keys.extend(f'error/{model}/book-{i}/summary' for i in range(books))
+    panel=state['scientific']['protocol'].get('theory_grid')
+    if panel:
+        keys.extend(f'theory-grid/{panel["model"]}/book-{i}/summary' for i in range(panel['books']))
     for cell in profile_cells():
         name=f'{cell["arm"]}/b{cell["batch"]}-p{cell["prompt"]}'
         keys.extend(f'profile/{name}/'+('warmup' if i==0 else f'repeat-{i}') for i in range(6))
