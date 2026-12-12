@@ -1,0 +1,75 @@
+{
+  "experiment": "exp2_cross_length_stability",
+  "model": "inference-optimization/Kimi-K3-0.40B",
+  "model_label": "Kimi-K3-0.40B",
+  "arch": "KDA",
+  "layer_idx": 4,
+  "head_idx": 0,
+  "lengths": [
+    128,
+    256,
+    512,
+    1024,
+    2048
+  ],
+  "figure": "/home/justinyim/CSCI5540_Project/03_final_report/results/rtx3070/exp2/exp2_cross_length_Kimi-K3-0.40B_L4_H0.png",
+  "stability": {
+    "reference_length": 2048,
+    "per_length": [
+      {
+        "length": 128,
+        "frob_norm": 0.06980650871992111,
+        "key_energy_cosine": 0.9582098126411438,
+        "val_energy_cosine": 0.8366003036499023,
+        "key_energy_spearman": 0.7631964809384163,
+        "val_energy_spearman": 0.751099706744868,
+        "top16_key_jaccard": 0.6842105263157895,
+        "top16_val_jaccard": 0.5238095238095238
+      },
+      {
+        "length": 256,
+        "frob_norm": 0.12510377168655396,
+        "key_energy_cosine": 0.9105507731437683,
+        "val_energy_cosine": 0.7225978970527649,
+        "key_energy_spearman": 0.7280058651026392,
+        "val_energy_spearman": 0.6502932551319648,
+        "top16_key_jaccard": 0.6,
+        "top16_val_jaccard": 0.6
+      },
+      {
+        "length": 512,
+        "frob_norm": 0.1148565486073494,
+        "key_energy_cosine": 0.9716911911964417,
+        "val_energy_cosine": 0.7484694123268127,
+        "key_energy_spearman": 0.6935483870967741,
+        "val_energy_spearman": 0.6781524926686217,
+        "top16_key_jaccard": 0.5238095238095238,
+        "top16_val_jaccard": 0.6
+      },
+      {
+        "length": 1024,
+        "frob_norm": 0.09593766182661057,
+        "key_energy_cosine": 0.9857189059257507,
+        "val_energy_cosine": 0.8552668690681458,
+        "key_energy_spearman": 0.8585043988269794,
+        "val_energy_spearman": 0.6653225806451613,
+        "top16_key_jaccard": 0.6,
+        "top16_val_jaccard": 0.5238095238095238
+      },
+      {
+        "length": 2048,
+        "frob_norm": 0.09297042340040207,
+        "key_energy_cosine": 1.0,
+        "val_energy_cosine": 1.0000001192092896,
+        "key_energy_spearman": 1.0,
+        "val_energy_spearman": 1.0,
+        "top16_key_jaccard": 1.0,
+        "top16_val_jaccard": 1.0
+      }
+    ],
+    "mean_key_cosine_vs_max_len": 0.9565426707267761,
+    "mean_val_cosine_vs_max_len": 0.7907336205244064,
+    "mean_key_spearman_vs_max_len": 0.7608137829912023,
+    "mean_val_spearman_vs_max_len": 0.686217008797654
+  }
+}

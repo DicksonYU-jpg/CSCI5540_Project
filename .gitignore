@@ -262,3 +262,20 @@ Thumbs.db
 
 # LeapQuant local diagnostic outputs
 /output/leapquant/
+
+# Local study operation and build artifacts (never publication content)
+/agent/
+/study-data/
+/study-runs/
+/build/
+/dist/
+
+# Local operator configuration
+/study.toml
+/study.local.toml
+
+# Operator checkpoints, caches and logs
+/models/
+/checkpoints/
+/cache/
+/logs/

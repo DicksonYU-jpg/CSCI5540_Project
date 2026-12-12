@@ -1,0 +1,3 @@
+环境按 docs/groupmate-guide.md 准备好后，分两步：
+1. 先运行 `.venv/bin/csci5540-study prepare --config study.toml`，完成预检、校准和计时后会自动停下。查看 run_dir/exports/decision.md 的时间估算和建议。
+2. 由你决定 Full（3834次）或 Half（1917次），再运行 `.venv/bin/csci5540-study run --config study.toml --tier full`（选 Half 就改成 half）。两种都不够时间就先停，不要强行跑；中断后用不带 --tier 的 run 续跑。

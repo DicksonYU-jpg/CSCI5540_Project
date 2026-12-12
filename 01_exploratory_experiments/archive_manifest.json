@@ -1,0 +1,226 @@
+{
+  "base_commit": "0b26993cae40a22737d4f97dd423e46c38c5d00e",
+  "policy": "Historical read-only reference; not standalone runnable. Preserve bytes and relative paths. Restore the matching original commit, including shared runtime files, to reproduce historical workflows. Current code must not import archive.",
+  "moves": [
+    {
+      "source": "benchmark_artifacts/Qwen3-1.7B_tinyMMLU_tinyGSM8k_code_logs.zip",
+      "destination": "archive/legacy/benchmark_artifacts/Qwen3-1.7B_tinyMMLU_tinyGSM8k_code_logs.zip",
+      "bytes": 76345
+    },
+    {
+      "source": "benchmark_artifacts/qwen35_leapquant_tinybench/.gitignore",
+      "destination": "archive/legacy/benchmark_artifacts/qwen35_leapquant_tinybench/.gitignore",
+      "bytes": 169
+    },
+    {
+      "source": "benchmark_artifacts/qwen35_leapquant_tinybench/README.md",
+      "destination": "archive/legacy/benchmark_artifacts/qwen35_leapquant_tinybench/README.md",
+      "bytes": 2561
+    },
+    {
+      "source": "benchmark_artifacts/qwen35_leapquant_tinybench/aggregate.py",
+      "destination": "archive/legacy/benchmark_artifacts/qwen35_leapquant_tinybench/aggregate.py",
+      "bytes": 8015
+    },
+    {
+      "source": "benchmark_artifacts/qwen35_leapquant_tinybench/aggregate_windows.py",
+      "destination": "archive/legacy/benchmark_artifacts/qwen35_leapquant_tinybench/aggregate_windows.py",
+      "bytes": 4775
+    },
+    {
+      "source": "benchmark_artifacts/qwen35_leapquant_tinybench/baseline-comparison.json",
+      "destination": "archive/legacy/benchmark_artifacts/qwen35_leapquant_tinybench/baseline-comparison.json",
+      "bytes": 84083
+    },
+    {
+      "source": "benchmark_artifacts/qwen35_leapquant_tinybench/diagnostic_metrics.py",
+      "destination": "archive/legacy/benchmark_artifacts/qwen35_leapquant_tinybench/diagnostic_metrics.py",
+      "bytes": 2464
+    },
+    {
+      "source": "benchmark_artifacts/qwen35_leapquant_tinybench/environment-h100.sh",
+      "destination": "archive/legacy/benchmark_artifacts/qwen35_leapquant_tinybench/environment-h100.sh",
+      "bytes": 663
+    },
+    {
+      "source": "benchmark_artifacts/qwen35_leapquant_tinybench/launch_windows.sh",
+      "destination": "archive/legacy/benchmark_artifacts/qwen35_leapquant_tinybench/launch_windows.sh",
+      "bytes": 5229
+    },
+    {
+      "source": "benchmark_artifacts/qwen35_leapquant_tinybench/main.tex",
+      "destination": "archive/legacy/benchmark_artifacts/qwen35_leapquant_tinybench/main.tex",
+      "bytes": 1432
+    },
+    {
+      "source": "benchmark_artifacts/qwen35_leapquant_tinybench/metrics_gsm.py",
+      "destination": "archive/legacy/benchmark_artifacts/qwen35_leapquant_tinybench/metrics_gsm.py",
+      "bytes": 1947
+    },
+    {
+      "source": "benchmark_artifacts/qwen35_leapquant_tinybench/metrics_mmlu.py",
+      "destination": "archive/legacy/benchmark_artifacts/qwen35_leapquant_tinybench/metrics_mmlu.py",
+      "bytes": 2142
+    },
+    {
+      "source": "benchmark_artifacts/qwen35_leapquant_tinybench/preflight-h100.sh",
+      "destination": "archive/legacy/benchmark_artifacts/qwen35_leapquant_tinybench/preflight-h100.sh",
+      "bytes": 727
+    },
+    {
+      "source": "benchmark_artifacts/qwen35_leapquant_tinybench/prepare_inputs.py",
+      "destination": "archive/legacy/benchmark_artifacts/qwen35_leapquant_tinybench/prepare_inputs.py",
+      "bytes": 6222
+    },
+    {
+      "source": "benchmark_artifacts/qwen35_leapquant_tinybench/published/comparison.json",
+      "destination": "archive/legacy/benchmark_artifacts/qwen35_leapquant_tinybench/published/comparison.json",
+      "bytes": 4044
+    },
+    {
+      "source": "benchmark_artifacts/qwen35_leapquant_tinybench/published/run_status.json",
+      "destination": "archive/legacy/benchmark_artifacts/qwen35_leapquant_tinybench/published/run_status.json",
+      "bytes": 217
+    },
+    {
+      "source": "benchmark_artifacts/qwen35_leapquant_tinybench/published/smoke.json",
+      "destination": "archive/legacy/benchmark_artifacts/qwen35_leapquant_tinybench/published/smoke.json",
+      "bytes": 2215
+    },
+    {
+      "source": "benchmark_artifacts/qwen35_leapquant_tinybench/requirements-h100-lock.txt",
+      "destination": "archive/legacy/benchmark_artifacts/qwen35_leapquant_tinybench/requirements-h100-lock.txt",
+      "bytes": 633
+    },
+    {
+      "source": "benchmark_artifacts/qwen35_leapquant_tinybench/run_eval.py",
+      "destination": "archive/legacy/benchmark_artifacts/qwen35_leapquant_tinybench/run_eval.py",
+      "bytes": 9825
+    },
+    {
+      "source": "benchmark_artifacts/qwen35_leapquant_tinybench/run_official.py",
+      "destination": "archive/legacy/benchmark_artifacts/qwen35_leapquant_tinybench/run_official.py",
+      "bytes": 11301
+    },
+    {
+      "source": "benchmark_artifacts/qwen35_leapquant_tinybench/run_windows.py",
+      "destination": "archive/legacy/benchmark_artifacts/qwen35_leapquant_tinybench/run_windows.py",
+      "bytes": 9360
+    },
+    {
+      "source": "benchmark_artifacts/qwen35_leapquant_tinybench/window_protocol.py",
+      "destination": "archive/legacy/benchmark_artifacts/qwen35_leapquant_tinybench/window_protocol.py",
+      "bytes": 3027
+    },
+    {
+      "source": "config.py",
+      "destination": "archive/legacy/config.py",
+      "bytes": 6469
+    },
+    {
+      "source": "evaluator.py",
+      "destination": "archive/legacy/evaluator.py",
+      "bytes": 58181
+    },
+    {
+      "source": "kv_cache/README.md",
+      "destination": "archive/legacy/kv_cache/README.md",
+      "bytes": 5997
+    },
+    {
+      "source": "kv_cache/__init__.py",
+      "destination": "archive/legacy/kv_cache/__init__.py",
+      "bytes": 253
+    },
+    {
+      "source": "kv_cache/kivi_core.py",
+      "destination": "archive/legacy/kv_cache/kivi_core.py",
+      "bytes": 12220
+    },
+    {
+      "source": "loader.py",
+      "destination": "archive/legacy/loader.py",
+      "bytes": 2380
+    },
+    {
+      "source": "main.py",
+      "destination": "archive/legacy/main.py",
+      "bytes": 2185
+    },
+    {
+      "source": "quantizer/README.md",
+      "destination": "archive/legacy/quantizer/README.md",
+      "bytes": 6745
+    },
+    {
+      "source": "quantizer/awq_core.py",
+      "destination": "archive/legacy/quantizer/awq_core.py",
+      "bytes": 1972
+    },
+    {
+      "source": "quantizer/common.py",
+      "destination": "archive/legacy/quantizer/common.py",
+      "bytes": 12234
+    },
+    {
+      "source": "quantizer/flatquant_core.py",
+      "destination": "archive/legacy/quantizer/flatquant_core.py",
+      "bytes": 3815
+    },
+    {
+      "source": "quantizer/gptq_core.py",
+      "destination": "archive/legacy/quantizer/gptq_core.py",
+      "bytes": 2870
+    },
+    {
+      "source": "quantizer/hqq_core.py",
+      "destination": "archive/legacy/quantizer/hqq_core.py",
+      "bytes": 3243
+    },
+    {
+      "source": "quantizer/quarot_core.py",
+      "destination": "archive/legacy/quantizer/quarot_core.py",
+      "bytes": 1332
+    },
+    {
+      "source": "quantizer/spinquant_core.py",
+      "destination": "archive/legacy/quantizer/spinquant_core.py",
+      "bytes": 3140
+    },
+    {
+      "source": "quickstart.md",
+      "destination": "archive/legacy/quickstart.md",
+      "bytes": 19663
+    },
+    {
+      "source": "requirements.txt",
+      "destination": "archive/legacy/requirements.txt",
+      "bytes": 199
+    },
+    {
+      "source": "setup.sh",
+      "destination": "archive/legacy/setup.sh",
+      "bytes": 1063
+    },
+    {
+      "source": "tests/test_evaluator.py",
+      "destination": "archive/legacy/tests/test_evaluator.py",
+      "bytes": 18324
+    },
+    {
+      "source": "tests/test_kivi.py",
+      "destination": "archive/legacy/tests/test_kivi.py",
+      "bytes": 10211
+    },
+    {
+      "source": "tests/test_quantizers.py",
+      "destination": "archive/legacy/tests/test_quantizers.py",
+      "bytes": 18756
+    },
+    {
+      "source": "leapquant/README.md",
+      "destination": "archive/legacy/leapquant/README.md",
+      "bytes": 22840
+    }
+  ]
+}

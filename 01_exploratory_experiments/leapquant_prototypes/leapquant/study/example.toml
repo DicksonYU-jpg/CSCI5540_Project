@@ -1,0 +1,43 @@
+# Canonical settings are documented as dataclass fields in leapquant/study/config.py.
+# After provisioning: prepare --config PATH, inspect decision.md, then run --tier full|half.
+# Preparation halts; a recommendation is not approval. After approval, plain run resumes.
+run_dir = "output/study/run"
+inputs = "output/study/inputs.json"
+prepare = false # Set true to explicitly prepare the pinned public sources if inputs are missing.
+device = "cuda:0"
+available_hours = 120.0
+deadline = "2026-12-07T20:00:00+08:00"
+safety_factor = 1.2
+reserve_hours = 12.0
+task_seconds = 7200.0
+batch_size = 4
+trace_chunk = 64
+max_source_books = 128
+
+[models."9B"]
+identifier = "Qwen/Qwen3.5-9B"
+path = "" # Absolute path to operator-provisioned post-trained checkpoint/tokenizer.
+revision = "" # Operator-declared unless local checkpoint metadata attests it; no content hashes.
+
+[models."0.8B"]
+identifier = "Qwen/Qwen3.5-0.8B"
+path = ""
+revision = ""
+
+[sandbox]
+approved = false # Explicit operator approval after isolation review.
+image = "" # Existing immutable sha256 image ID; runner never builds/pulls images.
+engine = "docker"
+cpus = 2.0
+memory_mb = 2048
+pids = 128
+scratch_mb = 256
+wall_seconds = 180 # Hard request deadline, independent container PID1 watchdog; maximum7200.
+output_bytes = 1048576
+
+# Scientific grid (fixed in code): b={4,6,8}, p={8,16,32,64}; 12 candidates.
+# Both tiers retain all12-pair9B replay: first2 reserved TEST books,32 prefill +2048 updates.
+# Calibration/pilot work is charged first;256-step grid pilots reuse diagnostic capture.
+# Separate theory_grid forecast is equal in Full/Half; quality counts remain3834/1917.
+# Preparation stops for a subsequent explicit run --tier; recommendation is not approval.
+# Exports: theory-grid.csv, theory-grid-ranking.csv, theory-grid.svg (state energy surrogate).

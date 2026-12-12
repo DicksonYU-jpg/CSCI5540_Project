@@ -1,55 +1,59 @@
-# CSCI5540_Project
-### Implementation of Quantization Methods
-- **Core Functionality:** Load a base model checkpoint (FP16), apply the selected quantization algorithm, and upload the quantized model to the Hugging Face Hub.
-- **Supported Methods:** AWQ, GPTQ, QuaRot, SpinQuant, and FlatQuant.
-- **Deliverable:** A `Quantizer` class initialized with the following parameters: `Quantizer(model_dir, quantization_method)`.
+# CSCI5540 Project — Recurrent-State Quantization for Hybrid Linear-Attention LLMs
 
-The current implementation exposes `run_awq`, `run_hqq`, `run_gptq`, `run_quarot`,
-`run_spinquant`, and `run_flatquant` in `quantizer/*_core.py`; the `Quantizer` class
-above remains a planned interface. Each runner accepts `(model_path, output_dir)`.
-`python main.py` runs all six methods against `./model/Qwen3.5-0.8B-base`.
+This repository is organized into **three clearly separated categories** reflecting the complete lifecycle of our CSCI5540 project:
 
-These are **floating-point fake-quantization research experiments**, not packed
-4-bit checkpoints. The new GPTQ, QuaRot, SpinQuant, and FlatQuant cores are
-weight-only, layer-local implementations/proxies, with explicit simplifications
-from the original papers. They do not provide the papers' full activation/KV-cache
-quantization or accelerated kernels. See [quantizer details](quantizer/README.md)
-for algorithms, usage, and validation, and [quickstart](quickstart.md) for setup.
+| Category | Directory | Purpose & Contents |
+|---|---|---|
+| **1. Exploratory & Tested Experiments** (`我們測試過的`) | [`01_exploratory_experiments/`](01_exploratory_experiments/) | Early weight quantization (`AWQ`, `HQQ`, `GPTQ`, `QuaRot`, `SpinQuant`, `FlatQuant`), `KIVI` KV-cache quantization + `Qwen3-1.7B` logs, and intermediate `LeapQuant` adaptive/dual-budget/MGSM-MBPP study prototypes. |
+| **2. Presentation Materials** (`Presentation 時用的`) | [`02_presentation/`](02_presentation/) | H100 `Qwen3.5-0.8B` LeapQuant window & bit-width sweep (`tinyMMLU` / `tinyGSM8k`), published JSON telemetry, and presentation LaTeX table (`main.tex`) demonstrating 4-bit LeapQuant accuracy collapse. |
+| **3. Final Report Codebase** (`Final Report 用的`) | [`03_final_report/`](03_final_report/) | Clean, `uv`-managed, reproducible **BCH-Alt** codebase supporting **GDN** (`Qwen3.5-0.8B / 9B`) & **KDA** (`Kimi-K3-0.40B / Ling-3.0-tiny`), all 5 methods (`Full Precision`, `Naive`, `DAMP`, `LeapQuant`, `BCH-Alt INT8/INT4/NF4`), and **Experiments 1–4** with terminal tables, LaTeX tables, and publication-quality figures. |
 
-### Independent KV cache quantization
+---
 
-`kv_cache/` provides a packed 2/4-bit KIVI runtime cache, independent of weight
-quantization. Use it with an existing weight checkpoint to compose AWQ + KIVI or
-GPTQ + KIVI; the same boundary supports a future SmoothQuant runner. Qwen3.5
-hybrid linear-attention states remain native; only full-attention KV is compressed.
-See [KV cache usage and limitations](kv_cache/README.md). This is a portable
-reference implementation, not fused KIVI CUDA kernels or a speedup claim.
+## Quick Start (Final Report Suite — `uv`)
 
-### Benchmark Evaluation Framework
-- **Core Functionality:** Load a quantized model checkpoint and a benchmark dataset from the Hugging Face Hub, then evaluate the model's performance using vLLM or an alternative inference framework.
-- **Benchmark Categories:** Mathematics, Coding, and General Knowledge (focusing on reasoning-intensive tasks).
-- **Deliverable:** An `Benchmark` class initialized with the following parameters: `Benchmark(model_dir, benchmark_dir)`.
+```bash
+cd 03_final_report
 
-### Evaluate the Quantization Metrics
-- **Core Functionality:** Compare the model before and after quantization using certain metrics
-- **Metric Types:** Compression Rate, Latency/Speed up
-- **Deliverable:**  A `Evaluator` class initialized with the following parameters: `Evaluator(original_model_dir, quant_model_dir, metric)`
+# 1. Sync environment with uv (add `--extra kda` for Kimi-K3 / Ling-3.0-tiny)
+uv sync --extra dev
 
-### Current Responsibilities
-- Dickson
-- Kelvin
-- Justin
-- Qing
+# 2. Run unit & mathematical verification tests (FWHT, BCD KKT optimality, NF4/INT4, GDN/KDA)
+uv run pytest -v
 
-### LeapQuant recurrent-state experiment
+# 3. Run local 8GB GPU verification suite (Qwen3.5-0.8B GDN: Calib + Exp 1–4)
+bash scripts/run_all_local.sh
 
-`leapquant/` provides a Qwen3.5 numerical reference with independently switchable
-globally buffer-budgeted, offline-calibrated fixed per-layer window sizes and mixed 4/6/8-bit state precision, plus controlled one-shot
-and repeated-quantization diagnostics and separate tinyMMLU/tinyGSM8k benchmark
-calibration/evaluation. tinyMMLU reports raw zero-shot label-likelihood accuracy;
-tinyGSM8k currently reports prompt fidelity only. It leaves weights and full-attention KV
-unchanged. See [usage, measurement and limitations](leapquant/README.md).
+# 4. Run full GPU-cluster Final Report suite (Qwen3.5-9B + Ling-3.0-tiny: WikiText-2 + AIME 2026 + GPQA-Diamond)
+bash scripts/run_all_cluster.sh
+```
 
-The [Qwen3.5-0.8B tinyBenchmarks experiment](benchmark_artifacts/qwen35_leapquant_tinybench/)
-reports generated-answer accuracy, throughput, and peak memory for the H100
-LeapQuant window sweep and its baselines.
+See [`03_final_report/README.md`](03_final_report/README.md) for detailed CLI options, mathematical derivations, and experiment outputs.
+
+---
+
+## Repository Tree Overview
+
+```text
+CSCI5540_Project/
+├── README.md                              # Project Map (this file)
+├── 01_exploratory_experiments/            # [1] Tested & exploratory pipelines
+│   ├── README.md
+│   ├── weight_quantization/               # AWQ, HQQ, GPTQ, QuaRot, SpinQuant, FlatQuant
+│   ├── kv_cache_kivi/                     # KIVI KV-cache + Qwen3-1.7B evaluation archive
+│   └── leapquant_prototypes/              # Adaptive/dual-budget LeapQuant & early BCH study
+├── 02_presentation/                       # [2] Presentation benchmark & LaTeX table
+│   ├── README.md
+│   └── qwen35_leapquant_tinybench/        # H100 Qwen3.5-0.8B sweep (main.tex + published/)
+└── 03_final_report/                       # [3] Final Report BCH-Alt experiment suite (uv)
+    ├── README.md
+    ├── pyproject.toml
+    ├── configs/                           # local_rtx3070.json, full_report_cluster.json
+    ├── src/bch_report/                    # Core algorithms, GDN/KDA adapter, datasets, plotting
+    ├── scripts/                           # calibrate.py, exp1..exp4, run_all_local/cluster.sh
+    ├── results/                           # Verified figures (PNG/PDF), CSV/JSON, LaTeX tables
+    └── tests/                             # pytest verification suite
+```
+
+## Team
+- Dickson, Kelvin, Justin, Qing (CSCI5540)
