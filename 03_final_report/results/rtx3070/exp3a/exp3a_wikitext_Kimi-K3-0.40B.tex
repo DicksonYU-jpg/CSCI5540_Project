@@ -1,0 +1,23 @@
+\begin{table}[htbp]
+  \centering
+  \caption{WikiText-2 recurrent-state quantization fidelity on Kimi-K3-0.40B ($W=16$, group size $G=32$).}
+  \label{tab:exp3a-kimi-k3-040b}
+  \small
+  \begin{tabular}{@{}lrrrrr@{}}
+    \toprule
+    Method & Eff. Bits & State MSE & Attn Out MSE & Out CosSim & WikiText PPL \\
+    \midrule
+    Full Precision (FP16) & 16.00 & 1.43e-11 & 3.13e-14 & 1.0000 & 59436823.324 \\
+    Naive AbsMax (INT8) & 8.50 & 1.61e-08 & 4.21e-11 & 1.0000 & 59172725.393 \\
+    DAMP (INT8) & 9.94 & 3.48e-09 & 5.18e-13 & 1.0000 & 59076211.980 \\
+    LeapQuant (INT8) & 13.00 & 8.47e-12 & 6.98e-15 & 1.0000 & 59455635.206 \\
+    BCH-Alt / Ours (INT8) & 9.56 & 5.28e-09 & 1.59e-12 & 1.0000 & 59451463.732 \\
+    Naive AbsMax (INT4) & 4.50 & 5.04e-06 & 1.28e-08 & 0.9997 & 59255988.786 \\
+    DAMP (INT4) & 6.69 & 1.12e-06 & 1.63e-10 & 0.9999 & 59161655.041 \\
+    LeapQuant (INT4) & 11.00 & 1.03e-06 & 1.25e-09 & 1.0000 & 59392044.932 \\
+    BCH-Alt / Ours (INT4) & 5.56 & 1.80e-06 & 1.03e-09 & 0.9999 & 59042469.488 \\
+    BCH-Alt / Ours (NF4) & 5.56 & 1.32e-06 & 6.03e-10 & 1.0000 & 59350472.946 \\
+    BCH-v2 1D (INT4) & 5.03 & 4.39e-06 & 6.03e-09 & 0.9998 & 59315101.600 \\
+    \bottomrule
+  \end{tabular}
+\end{table}

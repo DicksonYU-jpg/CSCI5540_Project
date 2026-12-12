@@ -1,0 +1,23 @@
+\begin{table}[htbp]
+  \centering
+  \caption{WikiText-2 recurrent-state quantization fidelity on Qwen3.5-0.8B ($W=16$, group size $G=32$).}
+  \label{tab:exp3a-qwen35-08b}
+  \small
+  \begin{tabular}{@{}lrrrrr@{}}
+    \toprule
+    Method & Eff. Bits & State MSE & Attn Out MSE & Out CosSim & WikiText PPL \\
+    \midrule
+    Full Precision (FP16) & 16.00 & 8.02e-10 & 3.79e-12 & 1.0000 & 17.443 \\
+    Naive AbsMax (INT8) & 8.50 & 1.65e-06 & 5.84e-09 & 0.9998 & 17.252 \\
+    DAMP (INT8) & 10.03 & 5.30e-07 & 1.28e-09 & 0.9999 & 17.373 \\
+    LeapQuant (INT8) & 9.62 & 8.34e-08 & 1.77e-10 & 1.0000 & 17.456 \\
+    BCH-Alt / Ours (INT8) & 8.77 & 2.38e-07 & 3.63e-10 & 1.0000 & 17.458 \\
+    Naive AbsMax (INT4) & 4.50 & 1.17e-04 & 3.85e-07 & 0.9917 & 21.078 \\
+    DAMP (INT4) & 6.84 & 4.45e-05 & 9.16e-08 & 0.9950 & 18.299 \\
+    LeapQuant (INT4) & 6.12 & 1.28e-05 & 2.56e-08 & 0.9994 & 17.796 \\
+    BCH-Alt / Ours (INT4) & 4.77 & 7.15e-05 & 1.45e-07 & 0.9979 & 17.682 \\
+    BCH-Alt / Ours (NF4) & 4.77 & 8.96e-05 & 1.72e-07 & 0.9978 & 17.759 \\
+    BCH-v2 1D (INT4) & 4.63 & 1.51e-04 & 3.25e-07 & 0.9932 & 20.757 \\
+    \bottomrule
+  \end{tabular}
+\end{table}

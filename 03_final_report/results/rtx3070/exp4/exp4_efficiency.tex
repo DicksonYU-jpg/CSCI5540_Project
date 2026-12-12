@@ -1,0 +1,24 @@
+\begin{table}[htbp]
+  \centering
+  \caption{Memory bandwidth and compression latency comparison on NVIDIA GeForce RTX 3070 ($B=16$, $L=24$, $H=32$, $128\times 128$, $W=16$, $G=32$).}
+  \label{tab:exp4-efficiency}
+  \small
+  \begin{tabular}{@{}lrrrrr@{}}
+    \toprule
+    Method & Eff. Bits & State Mem (MB) & Quant (ms) & Dequant (ms) & Amort/Tok (ms) \\
+    \midrule
+    FP32 Baseline & 32.00 & 768.00 & 0.005 & 0.002 & 0.0004 \\
+    FP16 Baseline & 16.00 & 384.00 & 0.128 & 0.128 & 0.0160 \\
+    Naive AbsMax (INT8) & 8.50 & 204.00 & 1.050 & 0.300 & 0.0844 \\
+    DAMP (INT8) & 10.02 & 240.57 & 1.139 & 0.447 & 0.0991 \\
+    LeapQuant (INT8) & 9.62 & 231.00 & 3.179 & 0.814 & 0.2496 \\
+    BCH-Alt / Ours (INT8) & 8.52 & 204.40 & 2.114 & 1.395 & 0.2193 \\
+    Naive AbsMax (INT4) & 4.50 & 108.00 & 1.312 & 0.902 & 0.1384 \\
+    DAMP (INT4) & 6.84 & 164.07 & 1.363 & 0.930 & 0.1433 \\
+    LeapQuant (INT4) & 6.12 & 147.00 & 3.758 & 1.460 & 0.3261 \\
+    BCH-Alt / Ours (INT4) & 4.52 & 108.40 & 2.413 & 2.011 & 0.2765 \\
+    BCH-Alt / Ours (NF4) & 4.52 & 108.40 & 2.481 & 2.462 & 0.3089 \\
+    BCH-v2 1D (INT4) & 4.51 & 108.20 & 2.092 & 1.645 & 0.2336 \\
+    \bottomrule
+  \end{tabular}
+\end{table}

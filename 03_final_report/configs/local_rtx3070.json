@@ -1,0 +1,35 @@
+{
+  "profile": "local_rtx3070",
+  "window_size": 16,
+  "group_size": 32,
+  "damp_fp16_ratio": 0.20,
+  "models": {
+    "gdn": {
+      "model_id": "Qwen/Qwen3.5-0.8B",
+      "local_path": "../model/Qwen3.5-0.8B-base",
+      "arch": "gdn",
+      "linear_layers": 18,
+      "num_heads": 16,
+      "dk": 128,
+      "dv": 128
+    },
+    "kda": {
+      "model_id": "inference-optimization/Kimi-K3-0.40B",
+      "arch": "kda"
+    }
+  },
+  "calibration": {
+    "dataset": "Salesforce/wikitext",
+    "dataset_config": "wikitext-2-raw-v1",
+    "split": "train",
+    "num_chunks": 16,
+    "seq_len": 1024
+  },
+  "wikitext_eval": {
+    "dataset": "Salesforce/wikitext",
+    "dataset_config": "wikitext-2-raw-v1",
+    "split": "test",
+    "num_chunks": 10,
+    "seq_len": 1024
+  }
+}

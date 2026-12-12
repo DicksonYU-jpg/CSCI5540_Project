@@ -1,0 +1,114 @@
+{
+  "experiment": "exp1_cross_head_activation",
+  "model": "/home/justinyim/CSCI5540_Project/model/Qwen3.5-0.8B-base",
+  "model_label": "Qwen3.5-0.8B",
+  "arch": "GDN",
+  "layer_idx": 12,
+  "heads": [
+    0,
+    1,
+    4,
+    8
+  ],
+  "seq_len": 1024,
+  "figure": "/home/justinyim/CSCI5540_Project/03_final_report/results/rtx3070/exp1/exp1_cross_head_Qwen3.5-0.8B_L12.png",
+  "metrics": {
+    "per_head": [
+      {
+        "head": 0,
+        "max_abs": 1.0338703393936157,
+        "mean_abs": 0.003646009135991335,
+        "max_over_mean": 283.56219482421875,
+        "kurtosis": 1173.89208984375,
+        "key_energy_gini": 0.8568351737774274,
+        "val_energy_gini": 0.959392853097214,
+        "top5_key_channels": [
+          32,
+          73,
+          16,
+          44,
+          122
+        ],
+        "top5_val_channels": [
+          118,
+          4,
+          119,
+          6,
+          99
+        ]
+      },
+      {
+        "head": 1,
+        "max_abs": 0.46348413825035095,
+        "mean_abs": 0.0016966925468295813,
+        "max_over_mean": 273.169189453125,
+        "kurtosis": 717.2556762695312,
+        "key_energy_gini": 0.8153209011046643,
+        "val_energy_gini": 0.9759840112902489,
+        "top5_key_channels": [
+          113,
+          36,
+          65,
+          77,
+          2
+        ],
+        "top5_val_channels": [
+          101,
+          103,
+          70,
+          127,
+          114
+        ]
+      },
+      {
+        "head": 4,
+        "max_abs": 0.15465636551380157,
+        "mean_abs": 0.003157125785946846,
+        "max_over_mean": 48.98644256591797,
+        "kurtosis": 53.32698059082031,
+        "key_energy_gini": 0.6724480659828771,
+        "val_energy_gini": 0.8649206745393205,
+        "top5_key_channels": [
+          84,
+          109,
+          29,
+          47,
+          58
+        ],
+        "top5_val_channels": [
+          99,
+          55,
+          106,
+          80,
+          47
+        ]
+      },
+      {
+        "head": 8,
+        "max_abs": 0.5527560114860535,
+        "mean_abs": 0.0021916518453508615,
+        "max_over_mean": 252.20977783203125,
+        "kurtosis": 871.742919921875,
+        "key_energy_gini": 0.7490100443710281,
+        "val_energy_gini": 0.9769196704806034,
+        "top5_key_channels": [
+          79,
+          88,
+          98,
+          38,
+          111
+        ],
+        "top5_val_channels": [
+          33,
+          14,
+          115,
+          120,
+          96
+        ]
+      }
+    ],
+    "mean_pairwise_key_energy_cosine": 0.11002417281270027,
+    "mean_pairwise_val_energy_cosine": 0.007980494119692594,
+    "mean_pairwise_top10_key_jaccard": 0.043859649122807015
+  }
+}

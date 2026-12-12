@@ -1,0 +1,90 @@
+{
+  "experiment": "exp1_cross_head_activation",
+  "model": "inference-optimization/Kimi-K3-0.40B",
+  "model_label": "Kimi-K3-0.40B",
+  "arch": "KDA",
+  "layer_idx": 4,
+  "heads": [
+    0,
+    1,
+    4
+  ],
+  "seq_len": 1024,
+  "figure": "/home/justinyim/CSCI5540_Project/03_final_report/results/rtx3070/exp1/exp1_cross_head_Kimi-K3-0.40B_L4.png",
+  "metrics": {
+    "per_head": [
+      {
+        "head": 0,
+        "max_abs": 0.026634560897946358,
+        "mean_abs": 0.0013569651637226343,
+        "max_over_mean": 19.628036499023438,
+        "kurtosis": 24.561574935913086,
+        "key_energy_gini": 0.835373310761838,
+        "val_energy_gini": 0.7217770739082252,
+        "top5_key_channels": [
+          31,
+          21,
+          0,
+          12,
+          22
+        ],
+        "top5_val_channels": [
+          25,
+          5,
+          29,
+          10,
+          31
+        ]
+      },
+      {
+        "head": 1,
+        "max_abs": 0.001688135787844658,
+        "mean_abs": 0.00014096623635850847,
+        "max_over_mean": 11.975461959838867,
+        "kurtosis": 10.247244834899902,
+        "key_energy_gini": 0.7715254969412804,
+        "val_energy_gini": 0.6743387861741885,
+        "top5_key_channels": [
+          30,
+          4,
+          2,
+          31,
+          22
+        ],
+        "top5_val_channels": [
+          9,
+          11,
+          1,
+          21,
+          26
+        ]
+      },
+      {
+        "head": 4,
+        "max_abs": 0.011925261467695236,
+        "mean_abs": 0.0008703981293365359,
+        "max_over_mean": 13.700927734375,
+        "kurtosis": 14.464569091796875,
+        "key_energy_gini": 0.761120776353293,
+        "val_energy_gini": 0.7441794554916821,
+        "top5_key_channels": [
+          4,
+          8,
+          22,
+          10,
+          31
+        ],
+        "top5_val_channels": [
+          7,
+          22,
+          5,
+          26,
+          31
+        ]
+      }
+    ],
+    "mean_pairwise_key_energy_cosine": 0.3212434748808543,
+    "mean_pairwise_val_energy_cosine": 0.2962376077969869,
+    "mean_pairwise_top10_key_jaccard": 0.27777777777777773
+  }
+}

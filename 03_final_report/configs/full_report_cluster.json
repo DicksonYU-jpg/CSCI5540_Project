@@ -1,0 +1,40 @@
+{
+  "profile": "full_report_cluster",
+  "window_size": 16,
+  "group_size": 32,
+  "damp_fp16_ratio": 0.20,
+  "models": {
+    "gdn": {
+      "model_id": "Qwen/Qwen3.5-9B",
+      "arch": "gdn",
+      "linear_layers": 24,
+      "num_heads": 32,
+      "dk": 128,
+      "dv": 128
+    },
+    "kda": {
+      "model_id": "inclusionAI/Ling-3.0-tiny",
+      "arch": "kda"
+    }
+  },
+  "calibration": {
+    "dataset": "mindchain/wikitext2",
+    "split": "train",
+    "num_chunks": 35,
+    "seq_len": 2048
+  },
+  "benchmarks": [
+    "MathArena/aime_2026",
+    "fingertap/GPQA-Diamond"
+  ],
+  "methods": [
+    ["full_precision", "fp16"],
+    ["damp", "int8"],
+    ["damp", "int4"],
+    ["leapquant", "int8"],
+    ["leapquant", "int4"],
+    ["bch_alt", "int8"],
+    ["bch_alt", "int4"],
+    ["bch_alt", "nf4"]
+  ]
+}

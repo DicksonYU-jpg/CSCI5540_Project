@@ -1,0 +1,13 @@
+label,method,precision,batch_size,num_heads,num_layers,dk,dv,window_size,group_size,effective_bits,layer_bytes,state_mb,boundary_quant_ms,boundary_dequant_ms,window_amortized_ms,device
+FP32 Baseline,full_precision,fp32,16,32,24,128,128,16,32,32.0,33554432,768.0,0.005,0.0015,0.00041,cuda
+FP16 Baseline,full_precision,fp16,16,32,24,128,128,16,32,16.0,16777216,384.0,0.1282,0.1276,0.01599,cuda
+Naive AbsMax (INT8),naive,int8,16,32,24,128,128,16,32,8.5,8912896,204.0,1.0504,0.3003,0.08442,cuda
+DAMP (INT8),damp,int8,16,32,24,128,128,16,32,10.0239,10510848,240.574,1.1392,0.4468,0.09913,cuda
+LeapQuant (INT8),leapquant,int8,16,32,24,128,128,16,32,9.625,10092544,231.0,3.1793,0.8137,0.24956,cuda
+BCH-Alt / Ours (INT8),bch_alt,int8,16,32,24,128,128,16,32,8.5166,8930304,204.398,2.1139,1.3951,0.21931,cuda
+Naive AbsMax (INT4),naive,int4,16,32,24,128,128,16,32,4.5,4718592,108.0,1.3123,0.9022,0.13841,cuda
+DAMP (INT4),damp,int4,16,32,24,128,128,16,32,6.8364,7168512,164.074,1.3627,0.9297,0.14328,cuda
+LeapQuant (INT4),leapquant,int4,16,32,24,128,128,16,32,6.125,6422528,147.0,3.7581,1.4599,0.32612,cuda
+BCH-Alt / Ours (INT4),bch_alt,int4,16,32,24,128,128,16,32,4.5166,4736000,108.398,2.4131,2.0115,0.27654,cuda
+BCH-Alt / Ours (NF4),bch_alt,nf4,16,32,24,128,128,16,32,4.5166,4736000,108.398,2.4805,2.4615,0.30887,cuda
+BCH-v2 1D (INT4),bch_v2,int4,16,32,24,128,128,16,32,4.5083,4727296,108.199,2.0925,1.6447,0.23358,cuda
