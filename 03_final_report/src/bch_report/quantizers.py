@@ -398,11 +398,28 @@ class DAMPQuantizer(BaseStateQuantizer):
                 out.scatter_(2, idx_lo, lo_deq)
             return out if has_batch else out.squeeze(0)
 
+        def _read(q: torch.Tensor) -> torch.Tensor:
+            if self.precision == "int4" and k_quant > 0 and can_use_triton_readout(q, lo_codes, lo_scales, self.group_size):
+                qf = q.float()
+                q_has_batch = qf.ndim == 3
+                if not q_has_batch:
+                    qf = qf.unsqueeze(0)
+                qb = qf.shape[0]
+                q_lo = torch.gather(qf, dim=2, index=quant_idx.unsqueeze(0).expand(qb, h, k_quant))
+                out = fused_int4_state_readout(q_lo, lo_codes, lo_scales, group_size=self.group_size)
+                if k_fp16 > 0:
+                    q_hi = torch.gather(qf, dim=2, index=fp16_idx.unsqueeze(0).expand(qb, h, k_fp16))
+                    out = out + (q_hi.to(torch.float16).unsqueeze(-2) @ hi_vals).squeeze(-2).float()
+                return out if q_has_batch else out.squeeze(0)
+            s = _dequant()
+            return (q.float().unsqueeze(-2) @ s).squeeze(-2)
+
         return QuantizedState(
             method=self.name,
             precision=self.precision,
             shape=orig_shape,
             dequantize_fn=_dequant,
+            read_fn=_read,
             byte_breakdown={
                 "codes": _tensor_bytes(lo_codes),
                 "group_scales": _tensor_bytes(lo_scales),
@@ -502,11 +519,24 @@ class LeapQuantQuantizer(BaseStateQuantizer):
             res_q = group_dequantize_tensor(codes, scales, self.precision, self.group_size)
             return res_q * smoothing.float() + (left.float() @ right.float())
 
+        def _read(q: torch.Tensor) -> torch.Tensor:
+            if self.precision == "int4" and can_use_triton_readout(q, codes, scales, self.group_size):
+                q_scaled = q.float() * smoothing.squeeze(-1).float()
+                res_out = fused_int4_state_readout(q_scaled, codes, scales, group_size=self.group_size)
+                if left.shape[-1] > 0:
+                    qf_lr = q.to(dtype=left.dtype).unsqueeze(-2)
+                    lr_out = ((qf_lr @ left) @ right).squeeze(-2).float()
+                    return res_out + lr_out
+                return res_out
+            s = _dequant()
+            return (q.float().unsqueeze(-2) @ s).squeeze(-2)
+
         return QuantizedState(
             method=self.name,
             precision=self.precision,
             shape=tuple(state.shape),
             dequantize_fn=_dequant,
+            read_fn=_read,
             byte_breakdown={
                 "codes": _tensor_bytes(codes),
                 "group_scales": _tensor_bytes(scales),

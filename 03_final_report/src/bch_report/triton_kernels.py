@@ -89,13 +89,19 @@ if HAS_TRITON:
 
         for k0 in tl.static_range(0, DK, BLOCK_K):
             k_offs = k0 + tl.arange(0, BLOCK_K)
-            q_vec = tl.load(q_base + k_offs).to(tl.float32)
-
-            c_offs = k_offs[:, None] * HALF_DV + col[None, :]
-            packed = tl.load(c_base + c_offs)
-
-            s_offs = k_offs[:, None] * NUM_GROUPS + grp_col[None, :]
-            sc = tl.load(s_base + s_offs).to(tl.float32)
+            if (DK % BLOCK_K) != 0:
+                k_mask = k_offs < DK
+                q_vec = tl.load(q_base + k_offs, mask=k_mask, other=0.0).to(tl.float32)
+                c_offs = k_offs[:, None] * HALF_DV + col[None, :]
+                packed = tl.load(c_base + c_offs, mask=k_mask[:, None], other=0)
+                s_offs = k_offs[:, None] * NUM_GROUPS + grp_col[None, :]
+                sc = tl.load(s_base + s_offs, mask=k_mask[:, None], other=0.0).to(tl.float32)
+            else:
+                q_vec = tl.load(q_base + k_offs).to(tl.float32)
+                c_offs = k_offs[:, None] * HALF_DV + col[None, :]
+                packed = tl.load(c_base + c_offs)
+                s_offs = k_offs[:, None] * NUM_GROUPS + grp_col[None, :]
+                sc = tl.load(s_base + s_offs).to(tl.float32)
             q_sc = q_vec[:, None] * sc
 
             lo_u = (packed & 0x0F).to(tl.int32)
@@ -137,13 +143,19 @@ if HAS_TRITON:
 
         for k0 in tl.static_range(0, DK, BLOCK_K):
             k_offs = k0 + tl.arange(0, BLOCK_K)
-            q_vec = tl.load(q_base + k_offs).to(tl.float32)
-
-            c_offs = k_offs[:, None] * HALF_DV + col[None, :]
-            packed = tl.load(c_base + c_offs)
-
-            s_offs = k_offs[:, None] * NUM_GROUPS + grp_col[None, :]
-            sc = tl.load(s_base + s_offs).to(tl.float32)
+            if (DK % BLOCK_K) != 0:
+                k_mask = k_offs < DK
+                q_vec = tl.load(q_base + k_offs, mask=k_mask, other=0.0).to(tl.float32)
+                c_offs = k_offs[:, None] * HALF_DV + col[None, :]
+                packed = tl.load(c_base + c_offs, mask=k_mask[:, None], other=0)
+                s_offs = k_offs[:, None] * NUM_GROUPS + grp_col[None, :]
+                sc = tl.load(s_base + s_offs, mask=k_mask[:, None], other=0.0).to(tl.float32)
+            else:
+                q_vec = tl.load(q_base + k_offs).to(tl.float32)
+                c_offs = k_offs[:, None] * HALF_DV + col[None, :]
+                packed = tl.load(c_base + c_offs)
+                s_offs = k_offs[:, None] * NUM_GROUPS + grp_col[None, :]
+                sc = tl.load(s_base + s_offs).to(tl.float32)
             q_sc = q_vec[:, None] * sc
 
             lo_f = _nf4_decode_reg((packed & 0x0F).to(tl.int32))
@@ -215,7 +227,7 @@ def can_use_triton_readout(
     dv = half_dv * 2
     if group_size < 2 or group_size % 2 != 0 or dv % group_size != 0:
         return False
-    return _is_power_of_two(dk) and _is_power_of_two(half_dv) and _is_power_of_two(group_size // 2) and dk >= 16
+    return dk >= 1 and _is_power_of_two(half_dv) and _is_power_of_two(group_size // 2)
 
 
 def fused_int4_state_readout(
@@ -245,7 +257,7 @@ def fused_int4_state_readout(
     s_flat = scales.contiguous().view(n, dk, num_groups)
     out = torch.empty((n, dv), dtype=torch.float32, device=q_rot.device)
 
-    block_k = 64 if dk >= 64 else dk
+    block_k = 64 if dk >= 64 else (32 if dk >= 32 else 16)
     _fused_int4_matvec_kernel[(n,)](
         q_flat,
         c_flat,
@@ -281,7 +293,7 @@ def fused_nf4_state_readout(
     s_flat = scales.contiguous().view(n, dk, num_groups)
     out = torch.empty((n, dv), dtype=torch.float32, device=q_rot.device)
 
-    block_k = 64 if dk >= 64 else dk
+    block_k = 64 if dk >= 64 else (32 if dk >= 32 else 16)
     _fused_nf4_matvec_kernel[(n,)](
         q_flat,
         c_flat,

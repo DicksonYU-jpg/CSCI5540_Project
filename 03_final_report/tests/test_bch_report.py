@@ -329,5 +329,17 @@ def test_triton_fused_int4_and_nf4_exact_match():
             f"Triton {prec} readout mismatch: max_diff={(fused_y - exact_y).abs().max().item()}"
         )
 
+    # Verify fair apples-to-apples Triton fused INT4 readout on LeapQuant & DAMP too
+    for q_obj in (
+        LeapQuantQuantizer(precision="int4", group_size=32, rank=6),
+        DAMPQuantizer(precision="int4", group_size=32, fp16_ratio=0.20),
+    ):
+        qstate = q_obj.quantize(state)
+        fused_y = qstate.read(q)
+        exact_y = (q.unsqueeze(-2) @ qstate.dequantize()).squeeze(-2)
+        assert torch.allclose(fused_y, exact_y, rtol=1e-2, atol=5e-3), (
+            f"Triton {q_obj.name} readout mismatch: max_diff={(fused_y - exact_y).abs().max().item()}"
+        )
+
     c_tr, s_tr = fused_int4_group_quantize(state, group_size=32)
     assert c_tr.shape == (b, h, dk, dv // 2) and s_tr.shape == (b, h, dk, dv // 32, 1)
