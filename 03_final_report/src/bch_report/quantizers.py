@@ -22,10 +22,12 @@ from typing import Dict, Optional, Tuple
 
 import torch
 
-from .hadamard import BilateralHadamardTransform, fwht
+from .hadamard import BilateralHadamardTransform, _get_hadamard_matrix, fwht
 from .triton_kernels import (
     HAS_TRITON,
+    can_use_triton_bch_quantize,
     can_use_triton_readout,
+    fused_bch_quantize,
     fused_int4_group_quantize,
     fused_int4_state_readout,
     fused_nf4_group_quantize,
@@ -579,8 +581,24 @@ class BCHAltQuantizer(BaseStateQuantizer):
         self.transform = transform
 
     def quantize(self, state: torch.Tensor) -> QuantizedState:
-        z = self.transform.forward(state)
-        codes, scales = group_quantize_tensor(z, self.precision, self.group_size)
+        tr = self.transform
+        if can_use_triton_bch_quantize(state, self.precision, self.group_size, tr.rotate_k, tr.uv):
+            h0 = _get_hadamard_matrix(state.shape[-1], state.device, torch.float32)
+            codes, scales = fused_bch_quantize(
+                state,
+                h0,
+                tr.wk,
+                tr.wv,
+                tr.sk,
+                tr.sv,
+                precision=self.precision,
+                group_size=self.group_size,
+                rotate_v=tr.rotate_v,
+                clip_search=True,
+            )
+        else:
+            z = tr.forward(state)
+            codes, scales = group_quantize_tensor(z, self.precision, self.group_size)
 
         def _dequant_rotated() -> torch.Tensor:
             return group_dequantize_tensor(codes, scales, self.precision, self.group_size)

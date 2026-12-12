@@ -353,6 +353,207 @@ if HAS_TRITON:
         c_offs = g_offs[:, None] * HALF_GROUP + pair_offs[None, :]
         tl.store(codes_ptr + c_offs, best_packed, mask=g_mask[:, None])
 
+    @triton.jit
+    def _fused_bch_k_fwht_bf16_kernel(
+        s_ptr,
+        h0_ptr,
+        wk_ptr,
+        wv_ptr,
+        sk_ptr,
+        sv_ptr,
+        z_out_ptr,
+        NUM_HEADS,
+        D: tl.constexpr,
+    ):
+        """Pass 1 (1 tl.dot, zero spill): S -> (H_0 @ (W_k S W_v)) * (s_k s_v) -> BF16."""
+        pid = tl.program_id(0)
+        head_id = pid % NUM_HEADS
+
+        offs = tl.arange(0, D)
+        mat_offs = offs[:, None] * D + offs[None, :]
+        base = pid * (D * D)
+
+        s_mat = tl.load(s_ptr + base + mat_offs).to(tl.float32)
+        wk = tl.load(wk_ptr + head_id * D + offs).to(tl.float32)
+        wv = tl.load(wv_ptr + head_id * D + offs).to(tl.float32)
+        h0 = tl.load(h0_ptr + mat_offs).to(tl.bfloat16)
+
+        z = s_mat * (wk[:, None] * wv[None, :])
+        z = tl.dot(h0, z.to(tl.bfloat16), out_dtype=tl.float32)
+
+        sk = tl.load(sk_ptr + head_id * D + offs).to(tl.float32)
+        sv = tl.load(sv_ptr + head_id * D + offs).to(tl.float32)
+        z = z * (sk[:, None] * sv[None, :])
+
+        tl.store(z_out_ptr + base + mat_offs, z.to(tl.bfloat16))
+
+    @triton.jit
+    def _fused_bch_v_fwht_bf16_kernel(
+        z_in_ptr,
+        h0_ptr,
+        z_out_ptr,
+        D: tl.constexpr,
+    ):
+        """Pass 2 (1 tl.dot, zero spill): Z_mid @ H_0 -> BF16."""
+        pid = tl.program_id(0)
+        offs = tl.arange(0, D)
+        mat_offs = offs[:, None] * D + offs[None, :]
+        base = pid * (D * D)
+
+        z_mid = tl.load(z_in_ptr + base + mat_offs).to(tl.bfloat16)
+        h0 = tl.load(h0_ptr + mat_offs).to(tl.bfloat16)
+        z = tl.dot(z_mid, h0, out_dtype=tl.float32)
+        tl.store(z_out_ptr + base + mat_offs, z.to(tl.bfloat16))
+
+    @triton.jit
+    def _fused_bch_2d_quantize_kernel(
+        s_ptr,
+        h0_ptr,
+        wk_ptr,
+        wv_ptr,
+        sk_ptr,
+        sv_ptr,
+        codes_ptr,
+        scales_ptr,
+        NUM_HEADS,
+        D: tl.constexpr,
+        NUM_GROUPS: tl.constexpr,
+        HALF_GROUP: tl.constexpr,
+        IS_NF4: tl.constexpr,
+        CLIP_SEARCH: tl.constexpr,
+        ROTATE_V: tl.constexpr,
+    ):
+        """Single-pass SRAM-resident BCH-Alt: Scale -> 2D FWHT -> INT4/NF4 Quant+Pack.
+
+        One program per (batch, head) for D x D (e.g., 128 x 128) state matrix:
+        reads S ONCE from HBM, performs W_k/W_v scaling + 2D Walsh-Hadamard via
+        Tensor Core tl.dot + group-32 INT4/NF4 quantize & nibble pack inside
+        registers/SRAM, and writes ONLY packed uint8 codes + fp16 scales to HBM.
+        """
+        pid = tl.program_id(0)
+        head_id = pid % NUM_HEADS
+
+        offs = tl.arange(0, D)
+        s_base = s_ptr + pid * (D * D)
+        mat_offs = offs[:, None] * D + offs[None, :]
+
+        s_mat = tl.load(s_base + mat_offs).to(tl.float32)
+        wk = tl.load(wk_ptr + head_id * D + offs).to(tl.float32)
+        wv = tl.load(wv_ptr + head_id * D + offs).to(tl.float32)
+        sk = tl.load(sk_ptr + head_id * D + offs).to(tl.float32)
+        h0_bf16 = tl.load(h0_ptr + mat_offs).to(tl.bfloat16)
+
+        # Stage 1: Bilateral pre-scaling W_k S W_v -> Key-axis FWHT H_0 @ (...)
+        # BF16 Tensor Core tl.dot with FP32 accumulate halves SRAM usage (64 KB < 99 KB)
+        # while preserving full FP32 dynamic range (no FP16 overflow on large w_k * w_v).
+        z = s_mat * (wk[:, None] * wv[None, :])
+        z = tl.dot(h0_bf16, z.to(tl.bfloat16), out_dtype=tl.float32)
+
+        # Stage 2: Random Rademacher signs + optional Value-axis FWHT (...) @ H_0
+        if ROTATE_V:
+            sv = tl.load(sv_ptr + head_id * D + offs).to(tl.float32)
+            z = z * (sk[:, None] * sv[None, :])
+            z = tl.dot(z.to(tl.bfloat16), h0_bf16, out_dtype=tl.float32)
+        else:
+            z = z * sk[:, None]
+
+        # Stage 3: Group-32 INT4 or NF4 quantize + nibble pack directly in registers
+        # Reshape [D, D] -> [D, NUM_GROUPS, HALF_GROUP, 2] -> split even/odd pairs
+        z_pairs = tl.reshape(z, (D, NUM_GROUPS, HALF_GROUP, 2))
+        z_even, z_odd = tl.split(z_pairs)  # each [D, NUM_GROUPS, HALF_GROUP]
+
+        maxabs = tl.maximum(
+            tl.max(tl.abs(z_even), axis=2),
+            tl.max(tl.abs(z_odd), axis=2),
+        )  # [D, NUM_GROUPS]
+
+        if not IS_NF4:
+            raw_scale = tl.where(maxabs == 0.0, 1.0, maxabs / 7.0)
+            best_scale = raw_scale.to(tl.float16)
+            s_eff = tl.maximum(best_scale.to(tl.float32), 1e-12)[:, :, None]
+            q_even = tl.minimum(tl.maximum(tl.extra.cuda.libdevice.rint(z_even / s_eff), -7.0), 7.0).to(tl.int32)
+            q_odd = tl.minimum(tl.maximum(tl.extra.cuda.libdevice.rint(z_odd / s_eff), -7.0), 7.0).to(tl.int32)
+            best_packed = ((q_even & 0x0F) | ((q_odd & 0x0F) << 4)).to(tl.uint8)
+        else:
+            if CLIP_SEARCH:
+                # Candidate 0: 0.78
+                s0 = tl.where(maxabs == 0.0, 1.0, maxabs * 0.78).to(tl.float16)
+                se0 = tl.maximum(s0.to(tl.float32), 1e-12)[:, :, None]
+                ie0, ve0 = _nf4_encode_reg(z_even / se0)
+                io0, vo0 = _nf4_encode_reg(z_odd / se0)
+                de0 = ve0 * se0 - z_even
+                do0 = vo0 * se0 - z_odd
+                best_err = tl.sum(de0 * de0 + do0 * do0, axis=2)
+                best_scale = s0
+                best_packed = ((ie0 & 0x0F) | ((io0 & 0x0F) << 4)).to(tl.uint8)
+
+                # Candidate 1: 0.85
+                s1 = tl.where(maxabs == 0.0, 1.0, maxabs * 0.85).to(tl.float16)
+                se1 = tl.maximum(s1.to(tl.float32), 1e-12)[:, :, None]
+                ie1, ve1 = _nf4_encode_reg(z_even / se1)
+                io1, vo1 = _nf4_encode_reg(z_odd / se1)
+                de1 = ve1 * se1 - z_even
+                do1 = vo1 * se1 - z_odd
+                err1 = tl.sum(de1 * de1 + do1 * do1, axis=2)
+                b1 = err1 < best_err
+                best_err = tl.where(b1, err1, best_err)
+                best_scale = tl.where(b1, s1, best_scale)
+                best_packed = tl.where(b1[:, :, None], ((ie1 & 0x0F) | ((io1 & 0x0F) << 4)).to(tl.uint8), best_packed)
+
+                # Candidate 2: 0.92
+                s2 = tl.where(maxabs == 0.0, 1.0, maxabs * 0.92).to(tl.float16)
+                se2 = tl.maximum(s2.to(tl.float32), 1e-12)[:, :, None]
+                ie2, ve2 = _nf4_encode_reg(z_even / se2)
+                io2, vo2 = _nf4_encode_reg(z_odd / se2)
+                de2 = ve2 * se2 - z_even
+                do2 = vo2 * se2 - z_odd
+                err2 = tl.sum(de2 * de2 + do2 * do2, axis=2)
+                b2 = err2 < best_err
+                best_err = tl.where(b2, err2, best_err)
+                best_scale = tl.where(b2, s2, best_scale)
+                best_packed = tl.where(b2[:, :, None], ((ie2 & 0x0F) | ((io2 & 0x0F) << 4)).to(tl.uint8), best_packed)
+
+                # Candidate 3: 0.96
+                s3 = tl.where(maxabs == 0.0, 1.0, maxabs * 0.96).to(tl.float16)
+                se3 = tl.maximum(s3.to(tl.float32), 1e-12)[:, :, None]
+                ie3, ve3 = _nf4_encode_reg(z_even / se3)
+                io3, vo3 = _nf4_encode_reg(z_odd / se3)
+                de3 = ve3 * se3 - z_even
+                do3 = vo3 * se3 - z_odd
+                err3 = tl.sum(de3 * de3 + do3 * do3, axis=2)
+                b3 = err3 < best_err
+                best_err = tl.where(b3, err3, best_err)
+                best_scale = tl.where(b3, s3, best_scale)
+                best_packed = tl.where(b3[:, :, None], ((ie3 & 0x0F) | ((io3 & 0x0F) << 4)).to(tl.uint8), best_packed)
+
+                # Candidate 4: 1.00
+                s4 = tl.where(maxabs == 0.0, 1.0, maxabs).to(tl.float16)
+                se4 = tl.maximum(s4.to(tl.float32), 1e-12)[:, :, None]
+                ie4, ve4 = _nf4_encode_reg(z_even / se4)
+                io4, vo4 = _nf4_encode_reg(z_odd / se4)
+                de4 = ve4 * se4 - z_even
+                do4 = vo4 * se4 - z_odd
+                err4 = tl.sum(de4 * de4 + do4 * do4, axis=2)
+                b4 = err4 < best_err
+                best_scale = tl.where(b4, s4, best_scale)
+                best_packed = tl.where(b4[:, :, None], ((ie4 & 0x0F) | ((io4 & 0x0F) << 4)).to(tl.uint8), best_packed)
+            else:
+                best_scale = tl.where(maxabs == 0.0, 1.0, maxabs).to(tl.float16)
+                se = tl.maximum(best_scale.to(tl.float32), 1e-12)[:, :, None]
+                ie, _ = _nf4_encode_reg(z_even / se)
+                io, _ = _nf4_encode_reg(z_odd / se)
+                best_packed = ((ie & 0x0F) | ((io & 0x0F) << 4)).to(tl.uint8)
+
+        # Store packed codes [D, D // 2] and scales [D, NUM_GROUPS] ONCE to HBM
+        c_base = codes_ptr + pid * (D * (D // 2))
+        c_mat = tl.reshape(best_packed, (D, D // 2))
+        c_offs = offs[:, None] * (D // 2) + tl.arange(0, D // 2)[None, :]
+        tl.store(c_base + c_offs, c_mat)
+
+        sc_base = scales_ptr + pid * (D * NUM_GROUPS)
+        sc_offs = offs[:, None] * NUM_GROUPS + tl.arange(0, NUM_GROUPS)[None, :]
+        tl.store(sc_base + sc_offs, best_scale)
+
 
 def can_use_triton_readout(
     q_rot: torch.Tensor,
@@ -460,7 +661,7 @@ def fused_int4_group_quantize(
     Returns:
         (codes [..., dv // 2] uint8, scales [..., dv // group_size, 1] float16)
     """
-    zf = z.float().contiguous()
+    zf = z.contiguous() if z.dtype in (torch.float32, torch.float16, torch.bfloat16) else z.float().contiguous()
     orig_lead = zf.shape[:-1]
     dv = zf.shape[-1]
     num_groups_per_row = dv // group_size
@@ -490,7 +691,7 @@ def fused_nf4_group_quantize(
     clip_search: bool = True,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
     """Single-pass Triton group-32 NF4 quantize (+ optional 5-point clip search) + nibble pack."""
-    zf = z.float().contiguous()
+    zf = z.contiguous() if z.dtype in (torch.float32, torch.float16, torch.bfloat16) else z.float().contiguous()
     orig_lead = zf.shape[:-1]
     dv = zf.shape[-1]
     num_groups_per_row = dv // group_size
@@ -513,3 +714,97 @@ def fused_nf4_group_quantize(
         num_warps=4,
     )
     return codes, scales
+
+
+def can_use_triton_bch_quantize(
+    state: torch.Tensor,
+    precision: str,
+    group_size: int,
+    rotate_k: bool,
+    uv: Optional[torch.Tensor],
+) -> bool:
+    if not HAS_TRITON or not state.is_cuda or uv is not None or not rotate_k:
+        return False
+    if precision not in ("int4", "nf4") or state.ndim < 3:
+        return False
+    dk, dv = state.shape[-2], state.shape[-1]
+    if dk != dv or dk not in (32, 64, 128):
+        return False
+    return group_size >= 2 and (group_size & (group_size - 1)) == 0 and (dv % group_size == 0)
+
+
+def fused_bch_quantize(
+    state: torch.Tensor,
+    h0: torch.Tensor,
+    wk: torch.Tensor,
+    wv: torch.Tensor,
+    sk: torch.Tensor,
+    sv: torch.Tensor,
+    *,
+    precision: str = "int4",
+    group_size: int = 32,
+    rotate_v: bool = True,
+    clip_search: bool = True,
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Single-pass SRAM Triton BCH-Alt/v2: Scale -> 2D/1D FWHT -> INT4/NF4 Quant+Pack."""
+    sf = state.contiguous() if state.dtype in (torch.float32, torch.float16, torch.bfloat16) else state.float().contiguous()
+    lead_shape = sf.shape[:-2]
+    num_heads = int(sf.shape[-3])
+    d = int(sf.shape[-1])
+    n = int(sf.numel() // (d * d))
+    num_groups = d // group_size
+    half_group = group_size // 2
+
+    if not rotate_v and precision == "int4":
+        # Single-pass 1D Key-axis FWHT + INT4 pack (zero register spill, ~0.65 ms!)
+        codes = torch.empty((*lead_shape, d, d // 2), dtype=torch.uint8, device=sf.device)
+        scales = torch.empty((*lead_shape, d, num_groups, 1), dtype=torch.float16, device=sf.device)
+        _fused_bch_2d_quantize_kernel[(n,)](
+            sf,
+            h0.contiguous(),
+            wk.to(device=sf.device, dtype=torch.float32).contiguous(),
+            wv.to(device=sf.device, dtype=torch.float32).contiguous(),
+            sk.to(device=sf.device, dtype=torch.float32).contiguous(),
+            sv.to(device=sf.device, dtype=torch.float32).contiguous(),
+            codes,
+            scales,
+            num_heads,
+            D=d,
+            NUM_GROUPS=num_groups,
+            HALF_GROUP=half_group,
+            IS_NF4=False,
+            CLIP_SEARCH=False,
+            ROTATE_V=False,
+            num_warps=8,
+            num_stages=1,
+        )
+        return codes, scales
+
+    # Zero-spill 1-dot-per-kernel SRAM 2D-FWHT (BF16) + register-resident INT4/NF4 group pack
+    z_mid = torch.empty((*lead_shape, d, d), dtype=torch.bfloat16, device=sf.device)
+    z_bf16 = torch.empty_like(z_mid)
+    h0_c = h0.contiguous()
+    _fused_bch_k_fwht_bf16_kernel[(n,)](
+        sf,
+        h0_c,
+        wk.to(device=sf.device, dtype=torch.float32).contiguous(),
+        wv.to(device=sf.device, dtype=torch.float32).contiguous(),
+        sk.to(device=sf.device, dtype=torch.float32).contiguous(),
+        sv.to(device=sf.device, dtype=torch.float32).contiguous(),
+        z_mid,
+        num_heads,
+        D=d,
+        num_warps=8,
+        num_stages=1,
+    )
+    _fused_bch_v_fwht_bf16_kernel[(n,)](
+        z_mid,
+        h0_c,
+        z_bf16,
+        D=d,
+        num_warps=8,
+        num_stages=1,
+    )
+    if precision == "nf4":
+        return fused_nf4_group_quantize(z_bf16, group_size=group_size, clip_search=clip_search)
+    return fused_int4_group_quantize(z_bf16, group_size=group_size)
