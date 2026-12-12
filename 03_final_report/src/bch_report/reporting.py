@@ -92,6 +92,8 @@ def print_efficiency_table(
 
     ref_bits_fp16 = float(fp16_row["effective_bits"]) if fp16_row else 16.0
     ref_bits_fp32 = float(fp32_row["effective_bits"]) if fp32_row else 32.0
+    fp32_read_ms = float(fp32_row["fused_read_ms"]) if (fp32_row and fp32_row.get("fused_read_ms")) else None
+    fp16_read_ms = float(fp16_row["fused_read_ms"]) if (fp16_row and fp16_row.get("fused_read_ms")) else None
     leap_quant_ms = float(leap_row["boundary_quant_ms"]) if (leap_row and leap_row.get("boundary_quant_ms")) else None
 
     table_data: List[List[Any]] = []
@@ -100,8 +102,9 @@ def print_efficiency_table(
         bw_vs_fp32 = ref_bits_fp32 / max(ebits, 1e-9)
         bw_vs_fp16 = ref_bits_fp16 / max(ebits, 1e-9)
         q_ms = r.get("boundary_quant_ms")
-        dq_ms = r.get("boundary_dequant_ms")
-        amort_ms = r.get("window_amortized_ms")
+        rd_ms = r.get("fused_read_ms")
+        read_vs_fp32 = f"{(fp32_read_ms / rd_ms):.2f}x" if (fp32_read_ms and rd_ms and rd_ms > 0) else "-"
+        read_vs_fp16 = f"{(fp16_read_ms / rd_ms):.2f}x" if (fp16_read_ms and rd_ms and rd_ms > 0) else "-"
         speedup_vs_leap = f"{(leap_quant_ms / q_ms):.2f}x" if (leap_quant_ms and q_ms and q_ms > 0) else "-"
 
         table_data.append(
@@ -112,8 +115,9 @@ def print_efficiency_table(
                 f"{bw_vs_fp32:.2f}x",
                 f"{bw_vs_fp16:.2f}x",
                 f"{q_ms:.3f} ms" if isinstance(q_ms, (int, float)) else "-",
-                f"{dq_ms:.3f} ms" if isinstance(dq_ms, (int, float)) else "-",
-                f"{amort_ms:.4f} ms" if isinstance(amort_ms, (int, float)) else "-",
+                f"{rd_ms:.3f} ms" if isinstance(rd_ms, (int, float)) else "-",
+                read_vs_fp32,
+                read_vs_fp16,
                 speedup_vs_leap,
             ]
         )
@@ -122,12 +126,13 @@ def print_efficiency_table(
         "Method",
         "Eff Bits",
         "State Mem",
-        "BW Save / FP32",
-        "BW Save / FP16",
+        "BW/FP32",
+        "BW/FP16",
         "Quant Time",
-        "Dequant Time",
-        "Amort/Tok",
-        "Quant Speed / LeapQ",
+        "Readout Time",
+        "Read/FP32",
+        "Read/FP16",
+        "Quant/LeapQ",
     ]
     rendered = tabulate(table_data, headers=headers, tablefmt="github")
     banner = f"\n{'=' * 108}\n  {title}\n{'=' * 108}\n{rendered}\n"

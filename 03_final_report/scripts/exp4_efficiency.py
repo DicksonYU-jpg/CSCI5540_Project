@@ -94,16 +94,18 @@ def benchmark_single(
         damp_fp16_ratio=damp_fp16_ratio,
     )
 
+    q_vec = torch.randn((batch_size, num_heads, dk), dtype=torch.float32, device=device)
     qstate = quantizer.quantize(state)
     q_ms = _time_fn(lambda: quantizer.quantize(state), warmup=warmup, iters=iters, use_cuda=use_cuda)
     dq_ms = _time_fn(lambda: qstate.dequantize(), warmup=warmup, iters=iters, use_cuda=use_cuda)
+    read_ms = _time_fn(lambda: qstate.read(q_vec), warmup=warmup, iters=iters, use_cuda=use_cuda)
 
     # Full-model state memory across `num_layers` linear-attention layers (MB)
     layer_bytes = qstate.total_bytes
     total_model_mb = (layer_bytes * num_layers) / (1024.0 ** 2)
-    amort_ms = (q_ms + dq_ms) / max(window_size, 1)
+    # Effective per-token state cost: fused readout each token + amortized boundary compression every W tokens
+    amort_ms = read_ms + (q_ms / max(window_size, 1))
 
-    # Analytical effective bits including per-window buffer amortized over state elements (optional reference)
     return {
         "label": label,
         "method": method,
@@ -121,6 +123,7 @@ def benchmark_single(
         "byte_breakdown": qstate.byte_breakdown,
         "boundary_quant_ms": round(q_ms, 4),
         "boundary_dequant_ms": round(dq_ms, 4),
+        "fused_read_ms": round(read_ms, 4),
         "window_amortized_ms": round(amort_ms, 5),
         "device": str(device),
     }
@@ -198,6 +201,8 @@ def main() -> int:
 
     # Batch-size latency scaling sweep for INT4/NF4 methods
     int4_methods = [
+        ("FP32 Baseline", "full_precision", "fp32"),
+        ("FP16 Baseline", "full_precision", "fp16"),
         ("Naive (INT4)", "naive", "int4"),
         ("DAMP (INT4)", "damp", "int4"),
         ("LeapQuant (INT4)", "leapquant", "int4"),
@@ -244,8 +249,8 @@ def main() -> int:
             ("effective_bits", "Eff. Bits", ".2f"),
             ("state_mb", "State Mem (MB)", ".2f"),
             ("boundary_quant_ms", "Quant (ms)", ".3f"),
-            ("boundary_dequant_ms", "Dequant (ms)", ".3f"),
-            ("window_amortized_ms", "Amort/Tok (ms)", ".4f"),
+            ("fused_read_ms", "Readout (ms)", ".3f"),
+            ("window_amortized_ms", "Total/Tok (ms)", ".4f"),
         ],
         caption=f"Memory bandwidth and compression latency comparison on {dev_name} ($B={args.batch_size}$, $L={args.num_layers}$, $H={args.num_heads}$, $128\\times 128$, $W={args.window_size}$, $G={args.group_size}$).",
         label="tab:exp4-efficiency",

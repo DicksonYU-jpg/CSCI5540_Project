@@ -163,11 +163,16 @@ def plot_efficiency_charts(
     batch_scaling: Sequence[Dict[str, Any]],
     out_path: Path,
 ) -> None:
-    """Plot Experiment 4: Effective Bit-Width Breakdown & Quantization Latency Scaling."""
+    """Plot Experiment 4: Effective Bits, Compression Latency, and Triton Fused Readout Latency."""
     plt, ScalarFormatter = _get_plt()
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.3))
+    has_read = any("fused_read_ms" in r for r in batch_scaling)
+    if has_read:
+        fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(16.5, 4.4))
+    else:
+        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.3))
+        ax3 = None
 
-    # Left: Effective Bits per State Element (INT4 focus + FP16 reference)
+    # Panel (a): Effective Bits per State Element
     labels = [r["label"] for r in rows]
     ebits = [r["effective_bits"] for r in rows]
     palette = ["#4C78A8" if "FP" in lbl else ("#E45756" if "BCH" in lbl else "#72B7B2") for lbl in labels]
@@ -179,21 +184,38 @@ def plot_efficiency_charts(
     ax1.set_xticklabels(labels, rotation=28, ha="right")
     ax1.set_ylim(0, max(ebits) * 1.14)
     ax1.set_ylabel("Effective Bits / State Element")
-    ax1.set_title("(a) Memory Bandwidth Footprint (Lower is Better)", fontweight="bold")
+    ax1.set_title("(a) Memory Bandwidth Footprint", fontweight="bold")
     ax1.grid(axis="y", alpha=0.25)
 
-    # Right: Boundary Quantization Latency vs Batch Size (INT4 comparison)
-    methods_seen = sorted({r["label"] for r in batch_scaling})
-    for m_lbl in methods_seen:
+    # Panel (b): Boundary Compression Latency vs Batch Size (quantized INT4/NF4 methods)
+    quant_labels = sorted({r["label"] for r in batch_scaling if "FP" not in r["label"]})
+    for m_lbl in quant_labels:
         pts = sorted([r for r in batch_scaling if r["label"] == m_lbl], key=lambda d: d["batch_size"])
         bs = [p["batch_size"] for p in pts]
         ms = [p["boundary_quant_ms"] for p in pts]
         ax2.plot(bs, ms, marker="o", linewidth=2.0, label=m_lbl)
     ax2.set_xlabel("Batch Size $B$")
     ax2.set_ylabel("Boundary Compression Latency (ms)")
-    ax2.set_title("(b) Boundary Compression Speed Across Batch Sizes (INT4)", fontweight="bold")
-    ax2.legend(fontsize=8.5)
+    ax2.set_title("(b) Boundary Compression Speed (Triton Pack)", fontweight="bold")
+    ax2.legend(fontsize=8.0)
     ax2.grid(alpha=0.25)
+
+    # Panel (c): Triton Fused State Readout Latency vs Batch Size (compared to FP32 & FP16)
+    if ax3 is not None:
+        read_labels = ["FP32 Baseline", "FP16 Baseline", "BCH-Alt (INT4)", "BCH-Alt (NF4)", "Naive (INT4)"]
+        for m_lbl in read_labels:
+            pts = sorted([r for r in batch_scaling if r["label"] == m_lbl], key=lambda d: d["batch_size"])
+            if not pts:
+                continue
+            bs = [p["batch_size"] for p in pts]
+            ms = [p["fused_read_ms"] for p in pts]
+            ls = "--" if "FP" in m_lbl else "-"
+            ax3.plot(bs, ms, marker="s" if "FP" in m_lbl else "o", linestyle=ls, linewidth=2.0, label=m_lbl)
+        ax3.set_xlabel("Batch Size $B$")
+        ax3.set_ylabel("State Readout Latency (ms, Lower is Better)")
+        ax3.set_title("(c) Triton Fused 4-bit Readout vs FP32/FP16", fontweight="bold")
+        ax3.legend(fontsize=8.0)
+        ax3.grid(alpha=0.25)
 
     fig.tight_layout()
     out_path.parent.mkdir(parents=True, exist_ok=True)
