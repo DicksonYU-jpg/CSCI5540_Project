@@ -149,6 +149,75 @@ if HAS_TRITON:
         tl.store(o_base + out_offs, out_vec)
 
     @triton.jit
+    def _fused_int8_matvec_kernel(
+        q_ptr,
+        codes_ptr,
+        scales_ptr,
+        out_ptr,
+        DK: tl.constexpr,
+        DV: tl.constexpr,
+        NUM_GROUPS: tl.constexpr,
+        GROUP_SIZE: tl.constexpr,
+        BLOCK_K: tl.constexpr,
+    ):
+        """One program per (batch, head): reads int8 [DK, DV] + fp16 scales -> [DV] float32."""
+        pid = tl.program_id(0)
+        q_base = q_ptr + pid * DK
+        c_base = codes_ptr + pid * (DK * DV)
+        s_base = scales_ptr + pid * (DK * NUM_GROUPS)
+        o_base = out_ptr + pid * DV
+
+        col = tl.arange(0, DV)
+        grp_col = col // GROUP_SIZE
+        acc = tl.zeros((DV,), dtype=tl.float32)
+
+        for k0 in tl.static_range(0, DK, BLOCK_K):
+            k_offs = k0 + tl.arange(0, BLOCK_K)
+            if (DK % BLOCK_K) != 0:
+                k_mask = k_offs < DK
+                q_vec = tl.load(q_base + k_offs, mask=k_mask, other=0.0).to(tl.float32)
+                c_offs = k_offs[:, None] * DV + col[None, :]
+                c_val = tl.load(c_base + c_offs, mask=k_mask[:, None], other=0).to(tl.float32)
+                s_offs = k_offs[:, None] * NUM_GROUPS + grp_col[None, :]
+                sc = tl.load(s_base + s_offs, mask=k_mask[:, None], other=0.0).to(tl.float32)
+            else:
+                q_vec = tl.load(q_base + k_offs).to(tl.float32)
+                c_offs = k_offs[:, None] * DV + col[None, :]
+                c_val = tl.load(c_base + c_offs).to(tl.float32)
+                s_offs = k_offs[:, None] * NUM_GROUPS + grp_col[None, :]
+                sc = tl.load(s_base + s_offs).to(tl.float32)
+            acc += tl.sum((q_vec[:, None] * sc) * c_val, axis=0)
+
+        tl.store(o_base + col, acc)
+
+    @triton.jit
+    def _fused_int8_group_quantize_kernel(
+        z_ptr,
+        codes_ptr,
+        scales_ptr,
+        NUM_ROWS,
+        GROUP_SIZE: tl.constexpr,
+        BLOCK_GROUPS: tl.constexpr,
+    ):
+        """Single-pass group-32 INT8 quantize directly into int8 + fp16 scales."""
+        pid = tl.program_id(0)
+        g_offs = pid * BLOCK_GROUPS + tl.arange(0, BLOCK_GROUPS)
+        g_mask = g_offs < NUM_ROWS
+
+        elem_offs = tl.arange(0, GROUP_SIZE)
+        idx = g_offs[:, None] * GROUP_SIZE + elem_offs[None, :]
+        z_val = tl.load(z_ptr + idx, mask=g_mask[:, None], other=0.0).to(tl.float32)
+
+        maxabs = tl.max(tl.abs(z_val), axis=1)
+        raw_scale = tl.where(maxabs == 0.0, 1.0, maxabs / 127.0)
+        scale_fp16 = raw_scale.to(tl.float16)
+        tl.store(scales_ptr + g_offs, scale_fp16, mask=g_mask)
+
+        scale_eff = tl.maximum(scale_fp16.to(tl.float32), 1e-12)[:, None]
+        q_val = tl.minimum(tl.maximum(tl.extra.cuda.libdevice.rint(z_val / scale_eff), -127.0), 127.0).to(tl.int8)
+        tl.store(codes_ptr + idx, q_val, mask=g_mask[:, None])
+
+    @triton.jit
     def _fused_nf4_matvec_kernel(
         q_ptr,
         codes_ptr,
@@ -199,6 +268,75 @@ if HAS_TRITON:
         out_vec = tl.interleave(acc_even, acc_odd)
         out_offs = tl.arange(0, HALF_DV * 2)
         tl.store(o_base + out_offs, out_vec)
+
+    @triton.jit
+    def _fused_int8_matvec_kernel(
+        q_ptr,
+        codes_ptr,
+        scales_ptr,
+        out_ptr,
+        DK: tl.constexpr,
+        DV: tl.constexpr,
+        NUM_GROUPS: tl.constexpr,
+        GROUP_SIZE: tl.constexpr,
+        BLOCK_K: tl.constexpr,
+    ):
+        """One program per (batch, head): reads int8 [DK, DV] + fp16 scales -> [DV] float32."""
+        pid = tl.program_id(0)
+        q_base = q_ptr + pid * DK
+        c_base = codes_ptr + pid * (DK * DV)
+        s_base = scales_ptr + pid * (DK * NUM_GROUPS)
+        o_base = out_ptr + pid * DV
+
+        col = tl.arange(0, DV)
+        grp_col = col // GROUP_SIZE
+        acc = tl.zeros((DV,), dtype=tl.float32)
+
+        for k0 in tl.static_range(0, DK, BLOCK_K):
+            k_offs = k0 + tl.arange(0, BLOCK_K)
+            if (DK % BLOCK_K) != 0:
+                k_mask = k_offs < DK
+                q_vec = tl.load(q_base + k_offs, mask=k_mask, other=0.0).to(tl.float32)
+                c_offs = k_offs[:, None] * DV + col[None, :]
+                c_val = tl.load(c_base + c_offs, mask=k_mask[:, None], other=0).to(tl.float32)
+                s_offs = k_offs[:, None] * NUM_GROUPS + grp_col[None, :]
+                sc = tl.load(s_base + s_offs, mask=k_mask[:, None], other=0.0).to(tl.float32)
+            else:
+                q_vec = tl.load(q_base + k_offs).to(tl.float32)
+                c_offs = k_offs[:, None] * DV + col[None, :]
+                c_val = tl.load(c_base + c_offs).to(tl.float32)
+                s_offs = k_offs[:, None] * NUM_GROUPS + grp_col[None, :]
+                sc = tl.load(s_base + s_offs).to(tl.float32)
+            acc += tl.sum((q_vec[:, None] * sc) * c_val, axis=0)
+
+        tl.store(o_base + col, acc)
+
+    @triton.jit
+    def _fused_int8_group_quantize_kernel(
+        z_ptr,
+        codes_ptr,
+        scales_ptr,
+        NUM_ROWS,
+        GROUP_SIZE: tl.constexpr,
+        BLOCK_GROUPS: tl.constexpr,
+    ):
+        """Single-pass group-32 INT8 quantize directly into int8 + fp16 scales."""
+        pid = tl.program_id(0)
+        g_offs = pid * BLOCK_GROUPS + tl.arange(0, BLOCK_GROUPS)
+        g_mask = g_offs < NUM_ROWS
+
+        elem_offs = tl.arange(0, GROUP_SIZE)
+        idx = g_offs[:, None] * GROUP_SIZE + elem_offs[None, :]
+        z_val = tl.load(z_ptr + idx, mask=g_mask[:, None], other=0.0).to(tl.float32)
+
+        maxabs = tl.max(tl.abs(z_val), axis=1)
+        raw_scale = tl.where(maxabs == 0.0, 1.0, maxabs / 127.0)
+        scale_fp16 = raw_scale.to(tl.float16)
+        tl.store(scales_ptr + g_offs, scale_fp16, mask=g_mask)
+
+        scale_eff = tl.maximum(scale_fp16.to(tl.float32), 1e-12)[:, None]
+        q_val = tl.minimum(tl.maximum(tl.extra.cuda.libdevice.rint(z_val / scale_eff), -127.0), 127.0).to(tl.int8)
+        tl.store(codes_ptr + idx, q_val, mask=g_mask[:, None])
 
     @triton.jit
     def _fused_int4_group_quantize_kernel(
@@ -564,11 +702,78 @@ def can_use_triton_readout(
     if not HAS_TRITON or not q_rot.is_cuda or not codes.is_cuda:
         return False
     dk = codes.shape[-2]
+    if codes.dtype == torch.int8:
+        dv = codes.shape[-1]
+        if group_size < 1 or dv % group_size != 0:
+            return False
+        return dk >= 1 and _is_power_of_two(dv) and _is_power_of_two(group_size)
     half_dv = codes.shape[-1]
     dv = half_dv * 2
     if group_size < 2 or group_size % 2 != 0 or dv % group_size != 0:
         return False
     return dk >= 1 and _is_power_of_two(half_dv) and _is_power_of_two(group_size // 2)
+
+
+def fused_int8_state_readout(
+    q_rot: torch.Tensor,
+    codes: torch.Tensor,
+    scales: torch.Tensor,
+    group_size: int = 32,
+) -> torch.Tensor:
+    """Fused Triton INT8 matvec: computes q_rot @ dequant_int8(codes, scales) in registers."""
+    lead_shape = q_rot.shape[:-1]
+    dk = codes.shape[-2]
+    dv = codes.shape[-1]
+    num_groups = dv // group_size
+    n = int(q_rot.numel() // dk)
+
+    q_flat = q_rot.float().contiguous().view(n, dk)
+    c_flat = codes.contiguous().view(n, dk, dv)
+    s_flat = scales.contiguous().view(n, dk, num_groups)
+    out = torch.empty((n, dv), dtype=torch.float32, device=q_rot.device)
+
+    block_k = 64 if dk >= 64 else (32 if dk >= 32 else 16)
+    _fused_int8_matvec_kernel[(n,)](
+        q_flat,
+        c_flat,
+        s_flat,
+        out,
+        DK=dk,
+        DV=dv,
+        NUM_GROUPS=num_groups,
+        GROUP_SIZE=group_size,
+        BLOCK_K=block_k,
+        num_warps=4,
+    )
+    return out.view(*lead_shape, dv)
+
+
+def fused_int8_group_quantize(
+    z: torch.Tensor,
+    group_size: int = 32,
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Single-pass Triton group-32 INT8 quantize directly into int8 + fp16 scales."""
+    zf = z.contiguous() if z.dtype in (torch.float32, torch.float16, torch.bfloat16) else z.float().contiguous()
+    orig_lead = zf.shape[:-1]
+    dv = zf.shape[-1]
+    num_groups_per_row = dv // group_size
+    total_groups = int(zf.numel() // group_size)
+
+    codes = torch.empty((*orig_lead, dv), dtype=torch.int8, device=zf.device)
+    scales = torch.empty((*orig_lead, num_groups_per_row, 1), dtype=torch.float16, device=zf.device)
+
+    block_groups = 32
+    grid = (triton.cdiv(total_groups, block_groups),)
+    _fused_int8_group_quantize_kernel[grid](
+        zf,
+        codes,
+        scales,
+        total_groups,
+        GROUP_SIZE=group_size,
+        BLOCK_GROUPS=block_groups,
+        num_warps=4,
+    )
+    return codes, scales
 
 
 def fused_int4_state_readout(
@@ -725,7 +930,7 @@ def can_use_triton_bch_quantize(
 ) -> bool:
     if not HAS_TRITON or not state.is_cuda or uv is not None or not rotate_k:
         return False
-    if precision not in ("int4", "nf4") or state.ndim < 3:
+    if precision not in ("int8", "int4", "nf4") or state.ndim < 3:
         return False
     dk, dv = state.shape[-2], state.shape[-1]
     if dk != dv or dk not in (32, 64, 128):
@@ -807,4 +1012,6 @@ def fused_bch_quantize(
     )
     if precision == "nf4":
         return fused_nf4_group_quantize(z_bf16, group_size=group_size, clip_search=clip_search)
+    if precision == "int8":
+        return fused_int8_group_quantize(z_bf16, group_size=group_size)
     return fused_int4_group_quantize(z_bf16, group_size=group_size)

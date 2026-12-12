@@ -330,7 +330,7 @@ def test_triton_fused_int4_and_nf4_exact_match():
     sk, sv = make_random_signs(5, h, dk, dv, device="cuda")
     transform = BilateralHadamardTransform(wk, wv, sk, sv)
 
-    for prec in ("int4", "nf4"):
+    for prec in ("int8", "int4", "nf4"):
         quantizer = BCHAltQuantizer(transform, precision=prec, group_size=32)
         qstate = quantizer.quantize(state)
         fused_y = qstate.read(q)

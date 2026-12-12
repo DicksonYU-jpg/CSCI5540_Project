@@ -30,6 +30,8 @@ from .triton_kernels import (
     fused_bch_quantize,
     fused_int4_group_quantize,
     fused_int4_state_readout,
+    fused_int8_group_quantize,
+    fused_int8_state_readout,
     fused_nf4_group_quantize,
     fused_nf4_state_readout,
 )
@@ -120,6 +122,15 @@ def group_quantize_tensor(
     maxabs = blocks.abs().amax(dim=-1, keepdim=True)
 
     if precision == "int8":
+        if (
+            HAS_TRITON
+            and xf.is_cuda
+            and scale_dtype == torch.float16
+            and group_size >= 1
+            and (group_size & (group_size - 1)) == 0
+            and xf.numel() > 0
+        ):
+            return fused_int8_group_quantize(xf, group_size=group_size)
         scale = torch.where(maxabs == 0, torch.ones_like(maxabs), maxabs / 127.0)
         scale_stored = scale.to(scale_dtype)
         scale_eff = scale_stored.float().clamp_min(1e-12)
@@ -296,6 +307,8 @@ class NaiveAbsMaxQuantizer(BaseStateQuantizer):
         grp = self.group_size
 
         def _read(q: torch.Tensor) -> torch.Tensor:
+            if prec == "int8" and can_use_triton_readout(q, codes, scales, grp):
+                return fused_int8_state_readout(q, codes, scales, group_size=grp)
             if prec == "int4" and can_use_triton_readout(q, codes, scales, grp):
                 return fused_int4_state_readout(q, codes, scales, group_size=grp)
             if prec == "nf4" and can_use_triton_readout(q, codes, scales, grp):
@@ -411,14 +424,17 @@ class DAMPQuantizer(BaseStateQuantizer):
             return out if has_batch else out.squeeze(0)
 
         def _read(q: torch.Tensor) -> torch.Tensor:
-            if self.precision == "int4" and k_quant > 0 and can_use_triton_readout(q, lo_codes, lo_scales, self.group_size):
+            if self.precision in ("int8", "int4") and k_quant > 0 and can_use_triton_readout(q, lo_codes, lo_scales, self.group_size):
                 qf = q.float()
                 q_has_batch = qf.ndim == 3
                 if not q_has_batch:
                     qf = qf.unsqueeze(0)
                 qb = qf.shape[0]
                 q_lo = torch.gather(qf, dim=2, index=quant_idx.unsqueeze(0).expand(qb, h, k_quant))
-                out = fused_int4_state_readout(q_lo, lo_codes, lo_scales, group_size=self.group_size)
+                if self.precision == "int8":
+                    out = fused_int8_state_readout(q_lo, lo_codes, lo_scales, group_size=self.group_size)
+                else:
+                    out = fused_int4_state_readout(q_lo, lo_codes, lo_scales, group_size=self.group_size)
                 if k_fp16 > 0:
                     q_hi = torch.gather(qf, dim=2, index=fp16_idx.unsqueeze(0).expand(qb, h, k_fp16))
                     out = out + (q_hi.to(torch.float16).unsqueeze(-2) @ hi_vals).squeeze(-2).float()
@@ -532,9 +548,12 @@ class LeapQuantQuantizer(BaseStateQuantizer):
             return res_q * smoothing.float() + (left.float() @ right.float())
 
         def _read(q: torch.Tensor) -> torch.Tensor:
-            if self.precision == "int4" and can_use_triton_readout(q, codes, scales, self.group_size):
+            if self.precision in ("int8", "int4") and can_use_triton_readout(q, codes, scales, self.group_size):
                 q_scaled = q.float() * smoothing.squeeze(-1).float()
-                res_out = fused_int4_state_readout(q_scaled, codes, scales, group_size=self.group_size)
+                if self.precision == "int8":
+                    res_out = fused_int8_state_readout(q_scaled, codes, scales, group_size=self.group_size)
+                else:
+                    res_out = fused_int4_state_readout(q_scaled, codes, scales, group_size=self.group_size)
                 if left.shape[-1] > 0:
                     qf_lr = q.to(dtype=left.dtype).unsqueeze(-2)
                     lr_out = ((qf_lr @ left) @ right).squeeze(-2).float()
@@ -607,12 +626,14 @@ class BCHAltQuantizer(BaseStateQuantizer):
             return self.transform.inverse(_dequant_rotated())
 
         def _read(q: torch.Tensor) -> torch.Tensor:
-            if self.precision in ("int4", "nf4") and can_use_triton_readout(q, codes, scales, self.group_size):
+            if self.precision in ("int8", "int4", "nf4") and can_use_triton_readout(q, codes, scales, self.group_size):
                 tr = self.transform
                 qf = q.float() * tr.ik.to(device=q.device, dtype=torch.float32)
                 if tr.rotate_k:
                     qf = fwht(qf, axis=-1) * tr.sk.to(device=q.device, dtype=torch.float32)
-                if self.precision == "int4":
+                if self.precision == "int8":
+                    out = fused_int8_state_readout(qf, codes, scales, group_size=self.group_size)
+                elif self.precision == "int4":
                     out = fused_int4_state_readout(qf, codes, scales, group_size=self.group_size)
                 else:
                     out = fused_nf4_state_readout(qf, codes, scales, group_size=self.group_size)
