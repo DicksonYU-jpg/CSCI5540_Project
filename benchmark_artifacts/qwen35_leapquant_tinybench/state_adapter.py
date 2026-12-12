@@ -106,7 +106,7 @@ class _Window:
 
 
 class StateAdapter:
-    def __init__(self, model, mode, window=WINDOW, *, policies=None, rank=None, capture=None):
+    def __init__(self, model, mode, window=WINDOW, *, policies=None, rank=None, capture=None, window_factory=None):
         if mode not in MODES:
             raise ValueError(f"Unsupported state mode: {mode}")
         if type(window) is not int or window < 1:
@@ -117,6 +117,7 @@ class StateAdapter:
         if rank is not None and (type(rank) is not int or rank < 0):
             raise ValueError("Invalid compensator rank")
         self.rank, self.capture = rank, capture
+        self.window_factory = window_factory
         self.policies = None if policies is None else {str(k): dict(v) for k, v in policies.items()}
         if policies is not None and len(self.policies) != len(policies):
             raise ValueError("Duplicate normalized policy layer IDs")
@@ -185,7 +186,8 @@ class StateAdapter:
         for idx, layer in self.layers.items():
             if self.bits is not None:
                 entry = self.policies[str(idx)] if self.policies else dict(bits=self.bits, window=self.window)
-                window = self.windows[idx] = _Window(entry['bits'], entry['window'], self.rank)
+                window = self.windows[idx] = (self.window_factory(idx, entry) if self.window_factory else
+                                             _Window(entry['bits'], entry['window'], self.rank))
 
                 def update(state, *, window=window, idx=idx, **kwargs):
                     # The first call hands off the native prefill final state.

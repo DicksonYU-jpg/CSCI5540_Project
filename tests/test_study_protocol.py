@@ -180,3 +180,18 @@ def test_torn_journal_tail_and_budget_settings_rejected(tmp_path):
 
 def test_preparation_cannot_be_enabled_by_truthy_text():
     with pytest.raises(ValueError,match='explicit booleans'):replace(Config(),prepare='false').validate()
+
+
+def test_native_f_semantics_reject_old_frozen_protocol(tmp_path):
+    from leapquant.study.config import protocol,candidate_pairs,ARMS
+    config=Config(run_dir=str(tmp_path));store=Store(tmp_path)
+    state=store.configure(config)
+    semantics=protocol()['inference_semantics']
+    assert 'native' in semantics['F'] and semantics['replay_control']=='FP32-reference'
+    assert ARMS['9B']==('F','U','J','P','W','E') and len(candidate_pairs())==12
+    for model in ('9B','0.8B'):
+        assert 'FP32-reference' in error_policies(model,0) and 'F' not in error_policies(model,0)
+    state['scientific']['protocol'].pop('inference_semantics');store.save(state)
+    before=(tmp_path/'state.json').read_bytes()
+    with pytest.raises(ValueError,match='Scientific configuration changed'):store.configure(config)
+    assert (tmp_path/'state.json').read_bytes()==before

@@ -1,8 +1,12 @@
 # Qwen3.5 recurrent-state precision and window allocation
 
+The current fixed 4-bit/window-16 BCH four-arm MGSM English250 + MBPP+378
+panel has a separate [runnable benchmark guide](docs/bch-benchmark-guide.md).
+The Full/Half allocator workflow below describes the earlier study.
+
 This study asks how to allocate recurrent-state precision and update windows
 across Qwen3.5 linear-attention layers under shared memory and precision budgets.
-Model weights stay BF16, the recurrence uses FP32, and full-attention KV stays
+Model weights stay BF16; compressed arms use custom FP32 recurrence, and full-attention KV stays
 native. The current pipeline does not quantize weights or full-attention KV.
 
 The main model is `Qwen/Qwen3.5-9B`; `Qwen/Qwen3.5-0.8B` provides a confirmation
@@ -13,7 +17,7 @@ choices without using held-out correctness.
 
 | Arm | Meaning |
 |---|---|
-| F | Full FP32 recurrent state; reference with unchanged BF16 model weights. |
+| F | Downloaded uncompressed Qwen with native inference, kernels and cache state dtype (BF16 with BF16 weights). |
 | U | Uniform state precision/window `(6, 16)` control. |
 | J | Joint precision/window allocation using the theoretical score. |
 | P | Precision allocation with window fixed at 16. |
@@ -59,8 +63,8 @@ proxy is neither an accuracy theorem nor a guaranteed bound. Calibration and
 all-pair timing pilots are charged preparation work; the full panel starts only
 after a subsequent explicit `run --tier` approval.
 
-Actual storage uses int8 containers plus FP32 scales, smoothing, compensators
-and update buffers. Reported low-bit packed bytes are hypothetical, and do not
+Compressed state storage uses int8 containers plus FP32 scales, smoothing,
+compensators and update buffers. F retains the actual native recurrent state dtype. Reported low-bit packed bytes are hypothetical, and do not
 establish packed-kernel speedup. Memory components are end-of-work snapshots
 plus allocator peaks, not per-token traces. Diagnostic profiling scopes overlap
 and cannot be added to reconstruct primary wall time.
@@ -75,3 +79,5 @@ The [numerical package overview](leapquant/README.md) links retained reference
 validation. Earlier weight/KV and tiny benchmark workflows are preserved in the
 [historical archive](archive/README.md); reproducing them requires their original
 commit, including shared runtime files.
+
+F preserves native Qwen inference. U/J versus F therefore include deployed runtime and state precision effects. Pure compression diagnostics use a separate internal custom FP32 capture and frozen-input replay control named `FP32-reference`; this is not a quality arm or native F. Memory reports measure actual stored tensors and dtypes, including native BF16 recurrent state, separately from hypothetical packed bytes. The frozen protocol records these semantics and rejects older FP32-F runs on resume; historical artifacts are not migrated. Local tiny-model checks do not establish real 9B/CUDA correctness, U/J quality or speed.

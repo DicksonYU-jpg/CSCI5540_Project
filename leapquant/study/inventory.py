@@ -63,7 +63,7 @@ def error_book_missing(store,state,model,book,*,panel="error"):
         matches=[r for r in rows if (r.get('layer'),r.get('arm'))==(idx,arm)]
         if len(matches)!=1:fail(label+':summary-membership');continue
         row=matches[0];length=min(2048,steps) if arm=='6:1' else steps
-        if arm=='F':bits,window=None,16
+        if arm=='FP32-reference':bits,window=None,16
         elif ':' in arm:bits,window=map(int,arm.split(':'))
         else:
             try:bits,window=policies[arm][idx]['bits'],policies[arm][idx]['window']

@@ -120,7 +120,7 @@ def bounded_process(argv,timeout,limit):
 
 
 CLEANUP_SECONDS = 60
-EVALUATOR_LABEL = 'evalplus-0.3.1-supervised-v2'
+EVALUATOR_LABEL = 'evalplus-0.3.1-supervised-v3'
 EVALUATOR_ENTRYPOINT = ['python', '-I', '/opt/study/supervisor.py']
 
 class EvaluationTimeout(TimeoutError): pass
@@ -262,26 +262,87 @@ def prompt(item,workload):
     return item['prompt'].strip()+'\n'
 
 
+MBPP_INPUT_ENCODING = 'mbpp-json-v1'
+MBPP_FLOAT_TAG = '__mbpp_nonfinite__'
+
+
+def _mbpp_json_value(value,*,encode=False,tagged=False):
+    """Normalize official codec containers; reserve tags only for nonfinite floats."""
+    if type(value) is float:
+        if math.isfinite(value):return value
+        if encode:return {MBPP_FLOAT_TAG:'nan' if math.isnan(value) else '+inf' if value>0 else '-inf'}
+        raise ValueError('MBPP+ nonfinite input requires encoding')
+    if value is None or type(value) in (str,int,bool):return value
+    if isinstance(value,list) or (encode and isinstance(value,tuple)):
+        return [_mbpp_json_value(x,encode=encode,tagged=tagged) for x in value]
+    if isinstance(value,dict):
+        if MBPP_FLOAT_TAG in value:
+            if (encode or not tagged or set(value)!={MBPP_FLOAT_TAG}
+                    or type(value[MBPP_FLOAT_TAG]) is not str or value[MBPP_FLOAT_TAG] not in ('nan','+inf','-inf')):
+                raise ValueError('MBPP+ reserved or malformed nonfinite tag')
+            return value
+        if not all(isinstance(k,str) for k in value):raise ValueError('MBPP+ input object keys must be strings')
+        return {k:_mbpp_json_value(v,encode=encode,tagged=tagged) for k,v in value.items()}
+    raise ValueError('MBPP+ input must contain JSON values')
+
+
+def encode_mbpp_problem(item):
+    """Official serialization followed by strict-JSON transport encoding, without execution."""
+    from evalplus.data.mbpp import mbpp_serialize_inputs
+    if 'input_encoding' in item:raise ValueError('MBPP+ problem is already encoded')
+    result=dict(item,input_encoding=MBPP_INPUT_ENCODING)
+    for field in ('base_input','plus_input'):
+        result[field]=_mbpp_json_value(mbpp_serialize_inputs(item['task_id'],item[field]),encode=True)
+    return result
+
+
 def validate_code_problem(identity,item):
     if (not isinstance(identity,str) or not re.fullmatch(r'Mbpp/[0-9]+',identity)
             or not isinstance(item,dict) or item.get('task_id')!=identity
             or not all(isinstance(item.get(k),str) and item[k].strip() for k in ('prompt','canonical_solution','entry_point'))
             or not item['entry_point'].isidentifier()
-            or not all(isinstance(item.get(k),list) and item[k] and all(isinstance(x,list) for x in item[k]) for k in ('base_input','plus_input'))):
+            or not all((isinstance(item.get(k),list) and all(isinstance(x,list) for x in item[k]))
+                       or (k=='plus_input' and isinstance(item.get(k),dict) and not item[k])
+                       for k in ('base_input','plus_input'))
+            or not item['base_input']):
         raise ValueError('Exact MBPP+ task ID, entrypoint, reference and base/plus input fields required')
+    if 'input_encoding' in item and item['input_encoding']!=MBPP_INPUT_ENCODING:
+        raise ValueError('Unknown MBPP+ input encoding')
+    for field in ('base_input','plus_input'):
+        _mbpp_json_value(item[field],tagged='input_encoding' in item)
     atol=item.get('atol')
     if type(atol) not in (int,float) or not math.isfinite(atol) or atol<0:
         raise ValueError('MBPP+ atol must be a finite nonnegative number')
 
 
-def validate_inputs(data):
-    if data.get('sources',{}).get('releases')!=SOURCE_RELEASES:raise ValueError('Prepared source release identities differ')
+MGSM_REVISION = '452a21ad3dae5668c06ceeac21ff073e1e40f9be'
+MGSM_SOURCE = dict(
+    url=f'https://raw.githubusercontent.com/google-research/url-nlp/{MGSM_REVISION}/mgsm/mgsm_en.tsv',
+    revision=MGSM_REVISION, language='en', count=250,
+    selection='published MGSM English split, first250 official GSM8K test items')
+
+
+def validate_inputs(data, benchmark='math500'):
+    releases = SOURCE_RELEASES if benchmark == 'math500' else dict(SOURCE_RELEASES, math='google-research/url-nlp:mgsm:en')
+    if benchmark not in ('math500', 'mgsm_en'):
+        raise ValueError('Unknown math benchmark')
+    if data.get('sources',{}).get('releases')!=releases:raise ValueError('Prepared source release identities differ')
     if not all(data['sources'].get('revisions',{}).get(name) for name in ('HuggingFaceH4/MATH-500','openai/gsm8k','google-research-datasets/mbpp')):
         raise ValueError('Resolved dataset revisions required')
-    if len(data.get('math',{}))!=500 or len(data.get('code',{}))!=378:raise ValueError('Exact 500/378 input counts required')
+    count = 500 if benchmark == 'math500' else 250
+    if len(data.get('math',{}))!=count or len(data.get('code',{}))!=378:raise ValueError(f'Exact {count}/378 input counts required')
+    if benchmark == 'mgsm_en':
+        if (data['sources'].get('mgsm') != MGSM_SOURCE
+                or data['sources']['revisions'].get('google-research/url-nlp') != MGSM_REVISION):
+            raise ValueError('Pinned MGSM English source provenance required')
+        if set(data['math']) != {f'MGSM/en/{i:03}' for i in range(250)}:
+            raise ValueError('Exact MGSM English IDs required')
+        for i in range(250):
+            if data['math'][f'MGSM/en/{i:03}'].get('source_id') != str(i):
+                raise ValueError('MGSM source_id mapping differs')
     for item in data['math'].values():
         if not all(isinstance(item.get(k),str) and item[k].strip() for k in ('problem','answer')):
-            raise ValueError('MATH problem and canonical answer required')
+            raise ValueError('Math problem and canonical answer required')
     for identity,item in data['code'].items():
         validate_code_problem(identity,item)
     if len(data.get('dev',[]))!=20:raise ValueError('Development bank must contain20 items')
@@ -367,7 +428,7 @@ def prepare(config,tokenizers):
     from datasets import load_dataset
     from huggingface_hub import HfApi
     from evalplus.data import get_mbpp_plus
-    from evalplus.data.mbpp import mbpp_serialize_inputs,MBPP_OVERRIDE_PATH
+    from evalplus.data.mbpp import MBPP_OVERRIDE_PATH
     if MBPP_OVERRIDE_PATH:
         raise ValueError('Pinned preparation rejects implicit MBPP_OVERRIDE_PATH; use an explicit prepared manifest with source identities')
     api=HfApi(token=False)
@@ -378,8 +439,7 @@ def prepare(config,tokenizers):
     devcode=load_dataset('google-research-datasets/mbpp','full',split='train',revision=revisions['google-research-datasets/mbpp'],token=False)
     code=get_mbpp_plus(version='v0.2.0',noextreme=False)
     if len(code)!=378:raise ValueError('Expected sanitized MBPP+378 tasks')
-    for task in code.values():
-        for field in ('base_input','plus_input'):task[field]=mbpp_serialize_inputs(task['task_id'],task[field])
+    code={identity:encode_mbpp_problem(task) for identity,task in code.items()}
     evaluation_ids={str(k).split('/')[-1] for k in code}
     dev=[dict(id=f'gsm8k/train/{i}',source_id=str(i),workload='math',problem=gsm[i]['question']) for i in range(10)]
     for row in sorted(devcode,key=lambda r:r['task_id']):

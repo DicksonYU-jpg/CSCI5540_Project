@@ -160,7 +160,7 @@ class Suite:
             path=self.capture(name,data['tokens'][name]['test'][0],'diagnostic-pilot',0,pilot_steps)
             for idx in runtime.signature['linear_layers']:
                 for arm in error_policies(name,0):
-                    if arm=='F':b,p=None,16
+                    if arm=='FP32-reference':b,p=None,16
                     elif ':' in arm:b,p=map(int,arm.split(':'))
                     else:
                         choice=calibration['policies'][arm][idx];b,p=choice['bits'],choice['window']
@@ -371,7 +371,7 @@ class Suite:
                 summaries=[]
                 for arm in error_policies(name,book):
                     for idx in sorted(layers,key=int):
-                        if arm=='F':b,p=None,16
+                        if arm=='FP32-reference':b,p=None,16
                         elif ':' in arm:b,p=map(int,arm.split(':'))
                         else:
                             choice=state['resolved']['policies'][name][arm][idx];b,p=choice['bits'],choice['window']

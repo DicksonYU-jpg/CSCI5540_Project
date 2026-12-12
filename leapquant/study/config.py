@@ -6,6 +6,14 @@ import json
 import random
 import tomllib
 
+BCH_ARMS = ('BCH-Alt-4-16', 'BCH-Alt-4-16-NoTemporal', 'Hadamard-4-16', 'Window-INT4-16')
+BCH_SPEC = dict(format='bch-alt-constrained-fp32-buffer-packed-int4-v1', window=16, group=32, bits=4, codes=[-7, 7],
+            rounding='nearest-even', seed=5540, compensators=0,
+            sign_rng='CPU torch.Generator seed=5540+1000003*layer; key then value randint(0,2)*2-1',
+            rotation='normalized Sylvester; Hk=Dk H0, Hv=Dv H0',
+            decay='original-coordinate scalar exp(g)', buffers='FP32')
+
+
 MODELS = ('9B', '0.8B')
 ARMS = {'9B': ('F', 'U', 'J', 'P', 'W', 'E'), '0.8B': ('F', 'U', 'J')}
 BITS, WINDOWS, RANK, MIN_SNR = (4, 6, 8), (8, 16, 32, 64), 6, 10.0
@@ -73,10 +81,65 @@ class Config:
         return self
 
     def scientific(self):
-        d = asdict(self)
+        d = self.serialized() if isinstance(self, PanelConfig) else asdict(self)
         for key in ('available_hours','deadline','prepare'):
             d.pop(key)
         return json.loads(json.dumps(dict(config=d, protocol=protocol())))
+
+
+@dataclass
+class PanelConfig(Config):
+    """Explicit bounded 9B panel; legacy Config serialization stays unchanged."""
+    panel: str = 'mgsm-mbpp'
+    benchmark: str = 'mgsm_en'
+    max_new_tokens: int = 16384
+    arms: list = field(default_factory=lambda: ['F'])
+    bch: dict | None = None
+
+    def validate(self):
+        super().validate()
+        if self.panel != 'mgsm-mbpp' or self.benchmark != 'mgsm_en':
+            raise ValueError('Unknown bounded benchmark panel')
+        if type(self.max_new_tokens) is not int or self.max_new_tokens <= 0:
+            raise ValueError('max_new_tokens must be a positive integer')
+        if (not isinstance(self.arms, list) or not self.arms
+                or any(a not in ('F', 'LQ4-16-reference', *BCH_ARMS) for a in self.arms)
+                or len(set(self.arms)) != len(self.arms)):
+            raise ValueError('Select unique registered panel arms')
+        if self.bch is not None and (not isinstance(self.bch, dict) or set(self.bch) != {'artifact', 'spec'}
+                or not isinstance(self.bch['artifact'], str) or not self.bch['artifact'] or self.bch['spec'] != BCH_SPEC):
+            raise ValueError('BCH settings require artifact path and immutable variant spec')
+        if any(a in BCH_ARMS for a in self.arms):
+            if self.bch is None:
+                raise ValueError('BCH arms require calibrated artifact settings')
+            if (self.max_new_tokens != 16384 or self.batch_size != 4
+                    or self.models['9B'].revision != 'c202236235762e1c871ad0ccb60c8ee5ba337b9a'):
+                raise ValueError('BCH benchmark requires pinned 9B revision, batch4, cap16384')
+        if self.prepare:
+            raise ValueError('Panel requires already prepared inputs')
+        return self
+
+    def serialized(self):
+        result = asdict(self)
+        if self.bch is None:
+            result.pop('bch')
+        return result
+
+    def sampling(self, cap=None):
+        return dict(SAMPLING, max_new_tokens=self.max_new_tokens if cap is None else cap)
+
+
+def panel_tasks(math_ids, code_ids, arms):
+    """Paired streams; retain canonical legacy MBPP ordering and seeds."""
+    if set(math_ids) != {f'MGSM/en/{i:03}' for i in range(250)} or len(code_ids) != 378:
+        raise ValueError('Require exact MGSM English250 and MBPP+378 memberships')
+    tasks = []
+    for arm in arms:
+        for workload, ids in [('math', membership(math_ids)), ('code', membership(code_ids))]:
+            for item in ids:
+                seed = int(item.rsplit('/', 1)[1]) if workload == 'math' else 10000 + sorted(ids).index(item)
+                tasks.append(dict(model='9B', arm=arm, workload=workload, id=item, seed=seed))
+    return tasks
 
 
 def load(path):
@@ -88,7 +151,7 @@ def load(path):
         d['models'] = {k: Model(**v) for k,v in d['models'].items()}
     if 'sandbox' in d:
         d['sandbox'] = Sandbox(**d['sandbox'])
-    return Config(**d).validate()
+    return (PanelConfig if 'panel' in d else Config)(**d).validate()
 
 
 def candidate_pairs(saved=None):
@@ -101,6 +164,8 @@ def protocol():
     from benchmark_artifacts.qwen35_leapquant_tinybench.compress_state import FORMAT
     return dict(models=MODELS, arms=ARMS, bits=BITS, windows=WINDOWS, rank=RANK, min_snr=MIN_SNR,
                 compressor_format=FORMAT,
+                inference_semantics=dict(F='native Qwen inference; unmodified kernels and cache; native state dtype',
+                    capture='internal custom FP32 frozen-input reference', replay_control='FP32-reference'),
                 sampling=SAMPLING, bootstrap=dict(seed=0,resamples=2000),
                 graders=dict(math_verify='0.9.0',math_final='last complete boxed answer after </think>, verified parser',
                     evalplus='0.3.1',mbpp='v0.2.0',noextreme=False,base_only=False,fast_check=False,
@@ -144,8 +209,8 @@ def profile_cells():
 
 def error_policies(model, book):
     if model=='0.8B':
-        return ['F','U','J'] if book<2 else []
-    return ['F','J','4:16','6:8','6:16','6:32','8:16'] + (['6:1'] if book<2 else [])
+        return ['FP32-reference','U','J'] if book<2 else []
+    return ['FP32-reference','J','4:16','6:8','6:16','6:32','8:16'] + (['6:1'] if book<2 else [])
 
 
 def required_records(state):

@@ -2,7 +2,7 @@
 
 ## Approved protocol
 
-The implemented grid is **b={4,6,8}, p={8,16,32,64}**, with 12 candidates per layer. U=(6,16), rank6, strict SNR10, independent weighted6-bit and p16-equivalent buffer caps, BF16 weights, FP32 recurrence and native KV remain fixed. J/W/E use the applicable expanded grid; P fixes p16. Quality arms and Full3,834/Half1,917 counts are unchanged.
+The implemented grid is **b={4,6,8}, p={8,16,32,64}**, with 12 candidates per layer. U=(6,16), rank6, strict SNR10, independent weighted6-bit and p16-equivalent buffer caps, BF16 weights, custom FP32 recurrence for compression diagnostics and compressed arms, and native KV remain fixed. F uses unmodified native Qwen inference/cache precision. Frozen-input capture/replay uses a distinct internal `FP32-reference` control; full-model U/J versus F include deployed runtime and state precision effects. J/W/E use the applicable expanded grid; P fixes p16. Quality arms and Full3,834/Half1,917 counts are unchanged.
 
 Calibration expansion is measured and charged first-stage work. Every pair/actual9B linear layer has a256-step timing pilot on the existing diagnostic capture, including curves, theory and selected tensor work. Only timing enters admission. The separate `theory_grid` forecast scales matching successful timings or unclosed reservations by two books ×2048/256 and is identical for Full/Half; missing cells/timings block recommendation. Candidate count is not a runtime estimate. Policies commit before these pilots and cannot be retuned from held-out errors.
 

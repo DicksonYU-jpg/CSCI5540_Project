@@ -216,3 +216,139 @@ def test_exception_during_native_prefill_and_instrumentation_restores_every_hook
     assert (_Window.start,_Window.materialize)==before
     assert [m.recurrent_gated_delta_rule for m in modules]==originals
     assert all(not m._forward_hooks and not m._forward_pre_hooks for m in model.modules())
+
+
+@pytest.mark.parametrize('wrapper',[False,True])
+@pytest.mark.parametrize('dtype',[torch.float32,torch.bfloat16])
+@pytest.mark.parametrize('batch',[1,4])
+@torch.inference_mode()
+def test_runtime_f_exact_native_32_prefill_40_decode(wrapper,dtype,batch):
+    from transformers.cache_utils import DynamicCache
+    from test_study_corrections import tiny_wrapper
+    from leapquant.study.runtime import NativeObservation
+    torch.set_num_threads(1)
+    model=(tiny_wrapper() if wrapper else tiny_model()).to(dtype)
+    runtime=Runtime(model,TinyTokenizer(),'cpu')
+    ids=(torch.arange(batch*72).reshape(batch,72)*7)%94+1
+    modules=[m for m in model.modules() if hasattr(m,'recurrent_gated_delta_rule')]
+    originals=[m.recurrent_gated_delta_rule for m in modules]
+    def run(cache):
+        result=[model(input_ids=ids[:,:32],past_key_values=cache,use_cache=True).logits.clone()]
+        for t in range(32,72):
+            result.append(model(input_ids=ids[:,t:t+1],past_key_values=cache,use_cache=True).logits.clone())
+        return torch.cat(result,1)
+    native_cache=DynamicCache(config=model.config.get_text_config())
+    expected=run(native_cache)
+    with runtime.adapter() as adapter:
+        assert isinstance(adapter,NativeObservation) and adapter.windows=={}
+        cache=adapter.make_cache()
+        methods=[layer.update_recurrent_state.__func__ for layer in cache.layers if hasattr(layer,'update_recurrent_state')]
+        assert len(model._forward_pre_hooks)==1
+        actual=run(cache)
+        assert [m.recurrent_gated_delta_rule for m in modules]==originals
+        assert methods==[layer.update_recurrent_state.__func__ for layer in cache.layers if hasattr(layer,'update_recurrent_state')]
+        assert all('update_recurrent_state' not in layer.__dict__ for layer in cache.layers)
+        torch.testing.assert_close(actual,expected,atol=0,rtol=0)
+        for raw,observed in zip(native_cache.layers,cache.layers):
+            for name in ('recurrent_states','conv_states','keys','values'):
+                if hasattr(raw,name):
+                    left,right=getattr(raw,name),getattr(observed,name)
+                    assert left.dtype==right.dtype
+                    torch.testing.assert_close(left,right,atol=0,rtol=0)
+        stats=adapter.stats()
+        assert stats['decode_steps']==40 and stats['mode']=='native'
+        assert stats['recurrent_state_dtype']==str(dtype).split('.')[-1]
+        expected_bytes=sum(layer.recurrent_states.numel()*layer.recurrent_states.element_size()
+                           for layer in native_cache.layers if hasattr(layer,'recurrent_states'))
+        assert stats['recurrent_state_bytes']==expected_bytes
+        assert runtime.memory(cache,adapter)['recurrent_actual_bytes']==expected_bytes
+    assert [m.recurrent_gated_delta_rule for m in modules]==originals
+    assert all(not m._forward_hooks and not m._forward_pre_hooks for m in model.modules())
+
+
+@pytest.mark.parametrize('batch',[1,4])
+@torch.inference_mode()
+def test_f_integrated_generate_fixed_work_and_cleanup(batch,monkeypatch):
+    from transformers.cache_utils import DynamicCache
+    from leapquant.study.runtime import NativeObservation
+    model=tiny_model().to(torch.bfloat16);runtime=Runtime(model,TinyTokenizer(),'cpu')
+    original_adapter=runtime.adapter;seen=[];expected_logits=[];actual_logits=[]
+    # A direct-native context gives generate identical sampling, masks and positions.
+    from contextlib import contextmanager
+    @contextmanager
+    def direct(policy=None):
+        assert policy is None
+        class Raw:
+            windows={}
+            def make_cache(self):
+                self.cache=DynamicCache(config=model.config.get_text_config());return self.cache
+            def stats(self):return {}
+        yield Raw()
+    items=[dict(id=str(i),seed=i,prompt_ids=[1,2,3,4+i]) for i in range(batch)]
+    original_memory=runtime.memory
+    monkeypatch.setattr(runtime,'adapter',direct)
+    monkeypatch.setattr(runtime,'memory',lambda *args:{})
+    expected=runtime.generate(items,None,max_tokens=12)
+    monkeypatch.setattr(runtime,'adapter',original_adapter)
+    monkeypatch.setattr(runtime,'memory',original_memory)
+    original_make=NativeObservation.make_cache
+    def observe(self):
+        seen.append(self);return original_make(self)
+    monkeypatch.setattr(NativeObservation,'make_cache',observe)
+    actual=runtime.generate(items,None,max_tokens=12)
+    assert [row['output_ids'] for row in actual['rows']]==[row['output_ids'] for row in expected['rows']]
+    assert actual['state']['decode_steps']==actual['actual_cached_decode_forwards']
+    assert actual['state']['recurrent_state_dtype']=='bfloat16'
+    cell=dict(batch=batch,prompt=32,decode=40);source=[i%94+1 for i in range(72)]
+    ids=torch.tensor(source)[None].expand(batch,-1)
+    raw=DynamicCache(config=model.config.get_text_config())
+    expected_logits.append(model(input_ids=ids[:,:32],past_key_values=raw,use_cache=True,logits_to_keep=1).logits.clone())
+    for t in range(32,72):expected_logits.append(model(input_ids=ids[:,t:t+1],past_key_values=raw,use_cache=True,logits_to_keep=1).logits.clone())
+    def collect(m,args,kwargs,out):actual_logits.append(out.logits.clone())
+    hook=model.register_forward_hook(collect,with_kwargs=True)
+    try:result=runtime.fixed_work(source,None,cell)
+    finally:hook.remove()
+    torch.testing.assert_close(torch.cat(actual_logits,1),torch.cat(expected_logits,1),atol=0,rtol=0)
+    assert result['state']['decode_steps']==40
+    assert result['memory']['recurrent_actual_bytes']==batch*3*2*8*8*2
+    modules=[m for m in model.modules() if hasattr(m,'recurrent_gated_delta_rule')]
+    originals=[m.recurrent_gated_delta_rule for m in modules]
+    timed=runtime.fixed_work(source,None,cell,instrument=True)
+    assert timed['synchronized_scope_seconds']['cached_state_kernel']>0
+    for instrument in (False,True):
+        with pytest.raises(TimeoutError):runtime.fixed_work(source,None,cell,instrument=instrument,cutoff=0)
+    original_forward=runtime.model.forward
+    def fail(*args,**kwargs):raise RuntimeError('native forward failure')
+    monkeypatch.setattr(model,'forward',fail)
+    with pytest.raises(RuntimeError,match='native forward failure'):
+        runtime.fixed_work(source,None,cell,instrument=True)
+    monkeypatch.setattr(model,'forward',original_forward)
+    assert [m.recurrent_gated_delta_rule for m in modules]==originals
+    assert all(not m._forward_hooks and not m._forward_pre_hooks for m in model.modules())
+    assert all(a.hook is None and a.cache is None and not a.originals for a in seen)
+
+
+@torch.inference_mode()
+def test_capture_explicit_fp32_reference_unchanged(tmp_path):
+    from leapquant.study.replay import Trace,advance
+    runtime=Runtime(tiny_model().to(torch.bfloat16),TinyTokenizer(),'cpu')
+    with pytest.raises(ValueError,match='explicit internal FP32'):
+        with runtime.adapter(capture=lambda *a:None):pass
+    stream=dict(id='golden-fp32-reference',tokens=[i%94+1 for i in range(72)])
+    expected={}
+    def capture(idx,event,value):
+        expected.setdefault(str(idx),[]).append((event,tuple(v.clone() for v in value) if event=='step' else value.clone()))
+    with StateAdapter(runtime.model,'fp32',capture=capture) as adapter:
+        ids=torch.tensor(stream['tokens'])[None];cache=adapter.make_cache()
+        runtime.model(input_ids=ids[:,:32],past_key_values=cache,use_cache=True,logits_to_keep=1)
+        for t in range(32,72):runtime.model(input_ids=ids[:,t:t+1],past_key_values=cache,use_cache=True,logits_to_keep=1)
+        final={str(idx):layer.recurrent_states.clone() for idx,layer in adapter.layers.items()}
+    runtime.capture(stream,tmp_path/'reference',steps=40,chunk=13)
+    for idx,events in expected.items():
+        trace=Trace(tmp_path/'reference',idx);state=trace.initial()
+        assert state.dtype==torch.float32
+        torch.testing.assert_close(state,events[0][1],atol=0,rtol=0)
+        for row,(_,golden) in zip(trace,events[1:]):
+            for value,reference in zip(row,golden):torch.testing.assert_close(value,reference,atol=0,rtol=0)
+            _,k,v,g,beta=row;state=advance(state,k,v,g,beta)
+        torch.testing.assert_close(state,final[idx],atol=0,rtol=0)

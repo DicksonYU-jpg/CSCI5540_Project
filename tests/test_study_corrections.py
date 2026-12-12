@@ -216,7 +216,7 @@ def tiny_wrapper():
     return model
 
 
-@pytest.mark.parametrize('wrapper,dtype',[(False,torch.float32),(True,torch.float32),(True,torch.bfloat16)])
+@pytest.mark.parametrize('wrapper,dtype',[(False,torch.float32),(False,torch.bfloat16),(True,torch.float32),(True,torch.bfloat16)])
 def test_real_startup_gate_on_random_cpu_models_and_conditional_wrapper(wrapper,dtype):
     torch.set_num_threads(1)
     model=(tiny_wrapper() if wrapper else tiny_model()).to(dtype)
@@ -229,13 +229,19 @@ def test_real_startup_gate_on_random_cpu_models_and_conditional_wrapper(wrapper,
 @pytest.mark.parametrize('corruption',['offset','nonfinite'])
 def test_deliberate_startup_parity_corruption_fails(corruption):
     runtime=Runtime(tiny_model(),TinyTokenizer(),'cpu');original=runtime.model.forward
+    caches=[];corrupted=[]
     def forward(*args,**kwargs):
+        cache=kwargs['past_key_values']
+        if all(cache is not seen for seen in caches):caches.append(cache)
         result=original(*args,**kwargs)
-        if any(getattr(m,'recurrent_gated_delta_rule',None) and getattr(m.recurrent_gated_delta_rule,'__name__','')=='decode' for m in runtime.model.modules()):
+        if len(caches)==2:
+            corrupted.append(cache)
             result.logits=result.logits+(1 if corruption=='offset' else float('nan'))
         return result
     runtime.model.forward=forward
     with pytest.raises(ValueError,match='parity|Nonfinite'):runtime.startup_check()
+    assert len(caches)==2 and len(corrupted)==41
+    assert all(cache is caches[1] for cache in corrupted)
 
 
 def test_wrong_checkpoint_config_fails_before_tokenizer_or_weights(tmp_path,monkeypatch):
@@ -354,7 +360,7 @@ def diagnostic_book_fixture(tmp_path):
     calibrated=calibrate([trace_path],geometry)
     rows=[]
     for arm in error_policies('9B',0):
-        bits,window=(None,16) if arm=='F' else (6,16) if arm=='J' else tuple(map(int,arm.split(':')))
+        bits,window=(None,16) if arm=='FP32-reference' else (6,16) if arm=='J' else tuple(map(int,arm.split(':')))
         for idx in geometry['linear_layers']:
             curve=tmp_path/'curves'/arm.replace(':','-')/f'{idx}.jsonl';evidence=curve.with_suffix('.pt')
             result=replay(Trace(trace_path,idx,steps),bits,window,curve_path=curve,selected=int(idx)<2,evidence_path=evidence,

@@ -1,4 +1,4 @@
-"""Native batched prefill and FP32 cached GDN; local checkpoint loading only."""
+"""Native F inference and custom compressed GDN; local checkpoint loading only."""
 from contextlib import contextmanager
 import gc
 import importlib.metadata
@@ -65,6 +65,77 @@ def sample_row(logits,seen,generator):
     return int(sorted_ids[selected].item())
 
 
+class NativeObservation:
+    def __init__(self, model):
+        self.model = model
+        self.originals = []
+        self.windows = {}
+        self.layers = {}
+        self.cache = None
+        self.hook = None
+        self.decode_steps = 0
+
+    def __enter__(self):
+        from transformers.models.qwen3_5.modeling_qwen3_5 import Qwen3_5GatedDeltaNet
+        if self.hook is not None:
+            raise RuntimeError('Observer is already entered')
+        self.originals = [(m, m.recurrent_gated_delta_rule) for m in self.model.modules()
+                          if isinstance(m, Qwen3_5GatedDeltaNet)]
+        expected = {i for i, kind in enumerate(self.model.config.get_text_config().layer_types)
+                    if kind == 'linear_attention'}
+        if not expected or {m.layer_idx for m, _ in self.originals} != expected:
+            raise ValueError('Native linear layer discovery differs from configuration')
+        self.hook = self.model.register_forward_pre_hook(self._observe, with_kwargs=True)
+        return self
+
+    def _observe(self, model, args, kwargs):
+        if self.cache is None or kwargs.get('past_key_values') is not self.cache:
+            return
+        ids = kwargs.get('input_ids', args[0] if args else None)
+        embeds = kwargs.get('inputs_embeds')
+        length = ids.shape[-1] if ids is not None else embeds.shape[-2] if embeds is not None else None
+        if length == 1 and self.layers and all(
+                layer.is_recurrent_states_initialized for layer in self.layers.values()):
+            self.decode_steps += 1
+
+    def make_cache(self):
+        from transformers.cache_utils import DynamicCache
+        if self.hook is None or self.cache is not None:
+            raise RuntimeError('Use an entered observer and a fresh cache per batch')
+        self.cache = DynamicCache(config=self.model.config.get_text_config())
+        self.layers = {m.layer_idx: self.cache.layers[m.layer_idx] for m, _ in self.originals}
+        return self.cache
+
+    def stats(self):
+        states = [layer.recurrent_states for layer in self.layers.values()]
+        if not states or any(s is None for s in states):
+            raise RuntimeError('Missing native recurrent state')
+        dtypes = {str(s.dtype).split('.')[-1] for s in states}
+        if len(dtypes) != 1:
+            raise RuntimeError('Mixed native recurrent state dtypes')
+        dtype = next(iter(dtypes))
+        actual = sum(tensor_bytes(s) for s in states)
+        return dict(mode='native', semantics='Unmodified native Qwen inference and DynamicCache',
+                    linear_layers=len(states), recurrent_state_dtype=dtype, code_bits=None,
+                    state_quantized=False, quantization_boundaries=0, decode_steps=self.decode_steps,
+                    batch_size=states[0].shape[0], recurrent_state_bytes=actual,
+                    logical_packed_state_bytes=actual, window=None, compensators=None,
+                    format=dtype, effective_layers=None, correction_buffer_bytes=0)
+
+    def __exit__(self, *args):
+        if self.hook is not None:
+            self.hook.remove()
+        # Diagnostic timing may temporarily replace these callables.
+        for module, original in self.originals:
+            if module.recurrent_gated_delta_rule is not original:
+                module.recurrent_gated_delta_rule = original
+        self.hook = None
+        self.originals.clear()
+        self.layers.clear()
+        self.cache = None
+        self.decode_steps = 0
+
+
 class Runtime:
     def __init__(self,model,tokenizer,device):
         self.model=model;self.tokenizer=tokenizer;self.device=torch.device(device)
@@ -95,6 +166,16 @@ class Runtime:
         runtime.checkpoint=dict(identifier=spec.identifier,revision=spec.revision,
             revision_attestation='checkpoint-metadata' if resolved else 'operator-declared',
             post_training='operator-provisioned; identity alone does not attest weights')
+        if getattr(config, 'bch', None) is not None:
+            from .bch_calibration import input_identity, validate_artifact, vectors_for
+            from .config import BCH_ARMS
+            from .store import read
+            identity = input_identity(config, read(config.inputs), runtime.signature)
+            artifact = torch.load(config.bch['artifact'], map_location='cpu', weights_only=True)
+            validate_artifact(artifact, identity)
+            runtime.bch_vectors = {arm: vectors_for(artifact, arm) for arm in BCH_ARMS}
+            runtime.bch_settings = config.bch
+            del artifact  # E/Q/rho/M never enter generation GPU storage.
         return runtime
 
     def facts(self):
@@ -107,7 +188,7 @@ class Runtime:
             versions={p:importlib.metadata.version(p) for p in ('torch','transformers','math-verify','evalplus')})
 
     @torch.inference_mode()
-    def startup_check(self):
+    def startup_check(self,native_only=False):
         """Fixed inputs test native/F parity and two U flushes; no task answers."""
         from transformers.cache_utils import DynamicCache
         dtype=self.model.get_input_embeddings().weight.dtype
@@ -119,16 +200,27 @@ class Runtime:
             for t in range(40):
                 rows.append(self.model(input_ids=ids[:,32+t:33+t],past_key_values=cache,use_cache=True,logits_to_keep=1).logits[:,-1].float().cpu())
             return torch.cat(rows)
-        native=pass_logits(DynamicCache(config=self.model.config.get_text_config()))
+        reference_cache=DynamicCache(config=self.model.config.get_text_config())
+        native=pass_logits(reference_cache)
+        reference_states=[layer.recurrent_states for layer in reference_cache.layers if hasattr(layer,'recurrent_states')]
+        reference_dtype={str(s.dtype).split('.')[-1] for s in reference_states}
+        reference_bytes=sum(tensor_bytes(s) for s in reference_states)
         with self.adapter() as adapter:
             actual=pass_logits(adapter.make_cache());fstats=adapter.stats()
-            if fstats['decode_steps']!=40 or fstats['recurrent_state_dtype']!='float32':raise ValueError('F startup recurrence mechanics failed')
+            if (fstats['decode_steps']!=40 or {fstats['recurrent_state_dtype']}!=reference_dtype
+                    or fstats['linear_layers']!=len(reference_states) or fstats['recurrent_state_bytes']!=reference_bytes):
+                raise ValueError('F startup recurrence mechanics failed')
         if native.shape!=actual.shape or not bool(torch.isfinite(native).all() and torch.isfinite(actual).all()):
             raise ValueError('Nonfinite or mismatched native/F startup logits')
         difference=(actual-native).abs();max_abs=float(difference.max())
         max_rel=float((difference/native.abs().clamp_min(1e-8)).max())
         if not torch.allclose(actual,native,atol=atol,rtol=rtol):
             raise ValueError(f'Native/F parity failed: max_abs={max_abs}, max_rel={max_rel}, atol={atol}, rtol={rtol}')
+        if native_only:
+            sync(self.device)
+            return dict(status='passed',scope='Native/F interface/parity mechanics only; no task-quality evidence',
+                prefill=32,cached_steps=40,weight_dtype=str(dtype),atol=atol,rtol=rtol,
+                max_absolute_error=max_abs,max_relative_error=max_rel,F=fstats)
         policy={idx:dict(bits=6,window=16) for idx in self.signature['linear_layers']}
         with self.adapter(policy) as adapter:
             cache=adapter.make_cache()
@@ -157,14 +249,25 @@ class Runtime:
 
     def tokens(self,text):
         ids=self.tokenizer.apply_chat_template([dict(role='user',content=text)],tokenize=True,
-                        add_generation_prompt=True,enable_thinking=True)
+                        add_generation_prompt=True,enable_thinking=True,return_dict=False)
         if not isinstance(ids,list) or not ids:raise ValueError('Thinking chat template must produce token IDs')
         return ids
 
     @contextmanager
     def adapter(self,policy=None,capture=None):
-        with StateAdapter(self.model,'fp32' if policy is None else 'leap6',policies=policy,
-                          rank=RANK,capture=capture) as adapter:
+        if capture is not None:
+            raise ValueError('Capture requires the explicit internal FP32 reference path')
+        if isinstance(policy, dict) and 'bch_arm' in policy:
+            from leapquant.bch import BCHAdapter
+            arm = policy['bch_arm']
+            if (not hasattr(self, 'bch_vectors') or arm not in self.bch_vectors
+                    or policy != dict(bch_arm=arm, **self.bch_settings)):
+                raise ValueError('BCH generation requires validated calibration identity')
+            observer = BCHAdapter(self.model, arm, self.bch_vectors[arm])
+        else:
+            observer=NativeObservation(self.model) if policy is None else StateAdapter(
+                self.model,'leap6',policies=policy,rank=RANK)
+        with observer as adapter:
             yield adapter
 
     def _forward(self,ids,mask,cache,position):
@@ -172,7 +275,13 @@ class Runtime:
                           position_ids=position,logits_to_keep=1).logits[:,-1]
 
     @torch.inference_mode()
-    def generate(self,items,policy,*,max_tokens=8192,cutoff=float('inf'),clock=time.time):
+    def generate(self,items,policy,*,max_tokens=8192,cutoff=float('inf'),clock=time.time,sampling_settings=None):
+        # Explicit metadata only: the sampler and all numerical settings stay fixed.
+        effective_sampling = dict(SAMPLING) if sampling_settings is None else dict(sampling_settings)
+        if sampling_settings is not None and effective_sampling != dict(SAMPLING, max_new_tokens=max_tokens):
+            raise ValueError('Explicit sampling settings must match actual cap and fixed sampler')
+        if type(max_tokens) is not int or max_tokens <= 0:
+            raise ValueError('max_tokens must be a positive integer')
         if not items or any(not i['prompt_ids'] for i in items):raise ValueError('Nonempty prompts required')
         width=max(len(i['prompt_ids']) for i in items);batch=len(items)
         maxpos=self.model.config.get_text_config().max_position_embeddings
@@ -224,7 +333,7 @@ class Runtime:
             generation_seconds=prefill_seconds+decode_seconds,padded_prompt_tokens=batch*width,
             actual_cached_decode_forwards=forwards,padded_decode_token_work=batch*forwards,
             generated_tokens=sum(map(len,outputs)),aborted=aborted,state=stats,memory=memory,
-            sampling=SAMPLING,eos_ids=self.eos,pad_id=self.pad,
+            sampling=effective_sampling,eos_ids=self.eos,pad_id=self.pad,
             padding='left prompt padding; finished rows feed pad, mask0, no RNG; physical batch retained')
 
     def memory(self,cache,adapter):
@@ -232,6 +341,16 @@ class Runtime:
         conv=sum(tensor_bytes(getattr(l,'conv_states',None)) for l in cache.layers)
         kv=sum(tensor_bytes(getattr(l,a,None)) for l in cache.layers for a in ('keys','values'))
         parts=dict(int8_containers=0,scales=0,smoothing=0,compensators=0,fp32_update_buffers=0)
+        from leapquant.bch import BCHAdapter
+        if isinstance(adapter, BCHAdapter):
+            components = [w.components() for w in adapter.windows.values()]
+            parts = {k: sum(p[k] for p in components) for k in components[0]}
+            return dict(**parts, recurrent_actual_bytes=state['recurrent_state_bytes'],
+                hypothetical_packed_bytes=state['logical_packed_state_bytes'],
+                transient_dequant_workspace_bytes=state['dequant_workspace_bytes'],
+                weights_bytes=weights, convolution_bytes=conv, full_attention_kv_bytes=kv,
+                peak_allocated_bytes=torch.cuda.max_memory_allocated(self.device) if self.device.type=='cuda' else None,
+                peak_reserved_bytes=torch.cuda.max_memory_reserved(self.device) if self.device.type=='cuda' else None)
         for window in adapter.windows.values():
             c=window.boundary
             parts['int8_containers']+=tensor_bytes(c.codes);parts['scales']+=tensor_bytes(c.scale)
@@ -261,7 +380,8 @@ class Runtime:
             reset_incomplete_capture(path,identity,self.signature,tokens)
         capture=Capture(path,self.signature,identity,tokens,chunk)
         ids=torch.tensor(stream['tokens'][:32+steps],device=self.device)[None]
-        with self.adapter(capture=capture) as adapter:
+        # Frozen-input diagnostics deliberately retain the prior FP32 mathematics.
+        with StateAdapter(self.model,'fp32',capture=capture) as adapter:
             cache=adapter.make_cache()
             self.model(input_ids=ids[:,:32],past_key_values=cache,use_cache=True,logits_to_keep=1)
             for t in range(steps):

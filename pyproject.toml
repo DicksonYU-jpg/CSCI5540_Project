@@ -14,7 +14,7 @@ csci5540-study = "leapquant.study.__main__:main"
 
 [tool.setuptools]
 include-package-data = false
-py-modules = ["leapquant.core", "leapquant.qwen", "leapquant.policy", "leapquant.theory", "leapquant.calibration", "leapquant.budget", "benchmark_artifacts.qwen35_leapquant_tinybench.state_adapter", "benchmark_artifacts.qwen35_leapquant_tinybench.compress_state"]
+py-modules = ["leapquant.bch", "leapquant.core", "leapquant.qwen", "leapquant.policy", "leapquant.theory", "leapquant.calibration", "leapquant.budget", "benchmark_artifacts.qwen35_leapquant_tinybench.state_adapter", "benchmark_artifacts.qwen35_leapquant_tinybench.compress_state"]
 
 [tool.setuptools.packages.find]
 include = ["leapquant.study", "benchmark_artifacts"]
