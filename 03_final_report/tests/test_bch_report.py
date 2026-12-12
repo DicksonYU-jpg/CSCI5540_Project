@@ -303,3 +303,31 @@ def test_benchmark_graders():
     assert grade_gpqa("Reasoning... Final Answer: \\boxed{C}", "C") == ("C", True)
     assert grade_gpqa("After eliminating A and B, Answer: (D)", "D") == ("D", True)
     assert grade_gpqa("Answer: A", "B") == ("A", False)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required for Triton fused kernel test")
+def test_triton_fused_int4_and_nf4_exact_match():
+    from bch_report.triton_kernels import HAS_TRITON, fused_int4_group_quantize
+    if not HAS_TRITON:
+        pytest.skip("Triton not installed")
+
+    torch.manual_seed(77)
+    b, h, dk, dv = 4, 8, 128, 128
+    state = torch.randn(b, h, dk, dv, device="cuda", dtype=torch.float32)
+    q = torch.randn(b, h, dk, device="cuda", dtype=torch.float32)
+    wk = torch.empty(h, dk, device="cuda").uniform_(0.3, 3.0)
+    wv = torch.empty(h, dv, device="cuda").uniform_(0.3, 3.0)
+    sk, sv = make_random_signs(5, h, dk, dv, device="cuda")
+    transform = BilateralHadamardTransform(wk, wv, sk, sv)
+
+    for prec in ("int4", "nf4"):
+        quantizer = BCHAltQuantizer(transform, precision=prec, group_size=32)
+        qstate = quantizer.quantize(state)
+        fused_y = qstate.read(q)
+        exact_y = (q.unsqueeze(-2) @ qstate.dequantize()).squeeze(-2)
+        assert torch.allclose(fused_y, exact_y, rtol=1e-3, atol=2e-3), (
+            f"Triton {prec} readout mismatch: max_diff={(fused_y - exact_y).abs().max().item()}"
+        )
+
+    c_tr, s_tr = fused_int4_group_quantize(state, group_size=32)
+    assert c_tr.shape == (b, h, dk, dv // 2) and s_tr.shape == (b, h, dk, dv // 32, 1)

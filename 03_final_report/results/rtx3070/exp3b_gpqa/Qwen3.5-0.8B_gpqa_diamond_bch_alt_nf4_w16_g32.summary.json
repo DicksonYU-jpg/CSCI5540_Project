@@ -1,0 +1,15 @@
+{
+  "model": "/home/justinyim/CSCI5540_Project/model/Qwen3.5-0.8B-base",
+  "model_label": "Qwen3.5-0.8B",
+  "benchmark": "gpqa_diamond",
+  "method": "bch_alt",
+  "precision": "nf4",
+  "window_size": 16,
+  "group_size": 32,
+  "completed": 24,
+  "correct": 4,
+  "accuracy_pct": 16.67,
+  "avg_tokens_per_sec": 48.71,
+  "total_generated_tokens": 12318,
+  "total_seconds": 252.9
+}

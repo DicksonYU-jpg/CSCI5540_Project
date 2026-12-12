@@ -22,7 +22,14 @@ from typing import Dict, Optional, Tuple
 
 import torch
 
-from .hadamard import BilateralHadamardTransform
+from .hadamard import BilateralHadamardTransform, fwht
+from .triton_kernels import (
+    HAS_TRITON,
+    can_use_triton_readout,
+    fused_int4_group_quantize,
+    fused_int4_state_readout,
+    fused_nf4_state_readout,
+)
 
 
 # Exact 16-level NormalFloat4 (NF4) quantiles from Dettmers et al. (QLoRA, 2023)
@@ -117,6 +124,15 @@ def group_quantize_tensor(
         return codes, scale_stored
 
     if precision == "int4":
+        if (
+            HAS_TRITON
+            and xf.is_cuda
+            and scale_dtype == torch.float16
+            and group_size >= 2
+            and (group_size & (group_size - 1)) == 0
+            and xf.numel() > 0
+        ):
+            return fused_int4_group_quantize(xf, group_size=group_size)
         scale = torch.where(maxabs == 0, torch.ones_like(maxabs), maxabs / 7.0)
         scale_stored = scale.to(scale_dtype)
         scale_eff = scale_stored.float().clamp_min(1e-12)
@@ -237,11 +253,17 @@ class FullPrecisionQuantizer(BaseStateQuantizer):
 
     def quantize(self, state: torch.Tensor) -> QuantizedState:
         stored = state.to(dtype=self.storage_dtype).contiguous()
+        sdtype = self.storage_dtype
+
+        def _read(q: torch.Tensor) -> torch.Tensor:
+            return (q.to(dtype=sdtype).unsqueeze(-2) @ stored).squeeze(-2).float()
+
         return QuantizedState(
             method=self.name,
             precision=self.precision,
             shape=tuple(state.shape),
             dequantize_fn=lambda: stored.float(),
+            read_fn=_read,
             byte_breakdown={"state_raw": _tensor_bytes(stored)},
         )
 
@@ -258,11 +280,23 @@ class NaiveAbsMaxQuantizer(BaseStateQuantizer):
 
     def quantize(self, state: torch.Tensor) -> QuantizedState:
         codes, scales = group_quantize_tensor(state, self.precision, self.group_size)
+        prec = self.precision
+        grp = self.group_size
+
+        def _read(q: torch.Tensor) -> torch.Tensor:
+            if prec == "int4" and can_use_triton_readout(q, codes, scales, grp):
+                return fused_int4_state_readout(q, codes, scales, group_size=grp)
+            if prec == "nf4" and can_use_triton_readout(q, codes, scales, grp):
+                return fused_nf4_state_readout(q, codes, scales, group_size=grp)
+            s = group_dequantize_tensor(codes, scales, prec, grp)
+            return (q.float().unsqueeze(-2) @ s).squeeze(-2)
+
         return QuantizedState(
             method=self.name,
             precision=self.precision,
             shape=tuple(state.shape),
             dequantize_fn=lambda: group_dequantize_tensor(codes, scales, self.precision, self.group_size),
+            read_fn=_read,
             byte_breakdown={
                 "codes": _tensor_bytes(codes),
                 "group_scales": _tensor_bytes(scales),
@@ -515,6 +549,18 @@ class BCHAltQuantizer(BaseStateQuantizer):
             return self.transform.inverse(_dequant_rotated())
 
         def _read(q: torch.Tensor) -> torch.Tensor:
+            if self.precision in ("int4", "nf4") and can_use_triton_readout(q, codes, scales, self.group_size):
+                tr = self.transform
+                qf = q.float() * tr.ik.to(device=q.device, dtype=torch.float32)
+                if tr.rotate_k:
+                    qf = fwht(qf, axis=-1) * tr.sk.to(device=q.device, dtype=torch.float32)
+                if self.precision == "int4":
+                    out = fused_int4_state_readout(qf, codes, scales, group_size=self.group_size)
+                else:
+                    out = fused_nf4_state_readout(qf, codes, scales, group_size=self.group_size)
+                if tr.rotate_v:
+                    out = fwht(out, axis=-1) * tr.sv.to(device=q.device, dtype=torch.float32)
+                return out * tr.iv.to(device=q.device, dtype=torch.float32)
             return self.transform.read(_dequant_rotated(), q)
 
         return QuantizedState(

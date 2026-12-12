@@ -58,6 +58,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--damp-fp16-ratio", type=float, default=0.20)
     p.add_argument("--batch-size", type=int, default=1, help="Batch size for autoregressive generation")
     p.add_argument("--max-new-tokens", type=int, default=4096)
+    p.add_argument("--disable-thinking", action="store_true", help="Pass enable_thinking=False in chat template for concise CoT")
     p.add_argument("--max-items", type=int, default=None, help="Optional cap for smoke testing")
     p.add_argument("--shard-count", type=int, default=1)
     p.add_argument("--shard-index", type=int, default=0)
@@ -65,9 +66,16 @@ def parse_args() -> argparse.Namespace:
     return p.parse_args()
 
 
-def _build_prompt(tokenizer, prompt_text: str) -> str:
+def _build_prompt(tokenizer, prompt_text: str, disable_thinking: bool = False) -> str:
     if hasattr(tokenizer, "apply_chat_template") and tokenizer.chat_template:
         messages = [{"role": "user", "content": prompt_text}]
+        if disable_thinking:
+            try:
+                return tokenizer.apply_chat_template(
+                    messages, tokenize=False, add_generation_prompt=True, enable_thinking=False
+                )
+            except TypeError:
+                pass
         return tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
     return prompt_text
 
@@ -159,7 +167,15 @@ def main() -> int:
             batch_prompts = [
                 _build_prompt(
                     tokenizer,
-                    format_aime_prompt(it["problem"]) if args.benchmark == "aime_2026" else format_gpqa_prompt(it["problem"]),
+                    (
+                        format_aime_prompt(it["problem"])
+                        if args.benchmark == "aime_2026"
+                        else (
+                            format_gpqa_prompt(it["problem"])
+                            + ("Keep your reasoning concise (3-5 sentences) before giving Final Answer: \\boxed{X}." if args.disable_thinking else "")
+                        )
+                    ),
+                    disable_thinking=args.disable_thinking,
                 )
                 for it in batch
             ]
