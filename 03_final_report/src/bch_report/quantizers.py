@@ -28,6 +28,7 @@ from .triton_kernels import (
     can_use_triton_readout,
     fused_int4_group_quantize,
     fused_int4_state_readout,
+    fused_nf4_group_quantize,
     fused_nf4_state_readout,
 )
 
@@ -140,6 +141,15 @@ def group_quantize_tensor(
         return pack_int4(q), scale_stored
 
     if precision == "nf4":
+        if (
+            HAS_TRITON
+            and xf.is_cuda
+            and scale_dtype == torch.float16
+            and group_size >= 2
+            and (group_size & (group_size - 1)) == 0
+            and xf.numel() > 0
+        ):
+            return fused_nf4_group_quantize(xf, group_size=group_size, clip_search=nf4_clip_search)
         midpoints = NF4_MIDPOINTS.to(device=xf.device, dtype=torch.float32)
         if nf4_clip_search:
             ratios = torch.tensor((0.78, 0.85, 0.92, 0.96, 1.00), device=xf.device, dtype=torch.float32)

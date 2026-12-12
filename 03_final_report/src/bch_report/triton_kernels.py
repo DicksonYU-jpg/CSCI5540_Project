@@ -63,6 +63,38 @@ if HAS_TRITON:
         return tl.where((idx & 8) == 0, lo_half, hi_half).to(tl.float32)
 
     @triton.jit
+    def _nf4_encode_reg(x):
+        """Zero-memory 4-level register binary search for exact QLoRA 16-level NF4.
+
+        Matches `torch.bucketize(x.clamp(-1, 1), NF4_MIDPOINTS)` exactly and returns
+        both the 4-bit unsigned index (int32 in 0..15) and reconstructed level (float32).
+        """
+        # Exact midpoints M[0..14] = 0.5 * (NF4_LEVELS[:-1] + NF4_LEVELS[1:])
+        b3 = x > 0.03979014977812767
+        m_l2 = tl.where(b3, 0.3893125355243683, -0.33967943489551544)
+        b2 = x > m_l2
+
+        m_l3_lo = tl.where(b2, -0.13791173323988914, -0.6106329262256622)
+        m_l3_hi = tl.where(b2, 0.6427869200706482, 0.2035212516984668)
+        m_l3 = tl.where(b3, m_l3_hi, m_l3_lo)
+        b1 = x > m_l3
+
+        m_l4_0 = tl.where(b1, -0.4599952697753906, -0.8480964004993439)
+        m_l4_1 = tl.where(b1, -0.045525018125772476, -0.23460740596055984)
+        m_l4_2 = tl.where(b1, 0.2920137718319893, 0.1202552504837513)
+        m_l4_3 = tl.where(b1, 0.8614784181118011, 0.5016634166240692)
+        m_l4 = tl.where(
+            b3,
+            tl.where(b2, m_l4_3, m_l4_2),
+            tl.where(b2, m_l4_1, m_l4_0),
+        )
+        b0 = x > m_l4
+
+        idx = (b3.to(tl.int32) << 3) | (b2.to(tl.int32) << 2) | (b1.to(tl.int32) << 1) | b0.to(tl.int32)
+        val = _nf4_decode_reg(idx)
+        return idx, val
+
+    @triton.jit
     def _fused_int4_matvec_kernel(
         q_ptr,
         codes_ptr,
@@ -213,6 +245,114 @@ if HAS_TRITON:
         c_offs = g_offs[:, None] * HALF_GROUP + pair_offs[None, :]
         tl.store(codes_ptr + c_offs, packed, mask=g_mask[:, None])
 
+    @triton.jit
+    def _fused_nf4_group_quantize_kernel(
+        z_ptr,
+        codes_ptr,
+        scales_ptr,
+        NUM_ROWS,
+        HALF_GROUP: tl.constexpr,
+        BLOCK_GROUPS: tl.constexpr,
+        CLIP_SEARCH: tl.constexpr,
+    ):
+        """Single-pass Triton group-32 NF4 quantize + optional 5-point Gaussian clip search + pack.
+
+        Loads each group of 32 floats ONCE into GPU registers, searches optimal clip scale
+        across (0.78, 0.85, 0.92, 0.96, 1.00) with ZERO HBM intermediate allocations, and
+        writes packed uint4 nibbles + fp16 scales directly to HBM.
+        """
+        pid = tl.program_id(0)
+        g_offs = pid * BLOCK_GROUPS + tl.arange(0, BLOCK_GROUPS)
+        g_mask = g_offs < NUM_ROWS
+
+        pair_offs = tl.arange(0, HALF_GROUP)
+        even_idx = g_offs[:, None] * (2 * HALF_GROUP) + (2 * pair_offs[None, :])
+        odd_idx = even_idx + 1
+
+        z_even = tl.load(z_ptr + even_idx, mask=g_mask[:, None], other=0.0).to(tl.float32)
+        z_odd = tl.load(z_ptr + odd_idx, mask=g_mask[:, None], other=0.0).to(tl.float32)
+
+        max_even = tl.max(tl.abs(z_even), axis=1)
+        max_odd = tl.max(tl.abs(z_odd), axis=1)
+        maxabs = tl.maximum(max_even, max_odd)
+
+        if CLIP_SEARCH:
+            # Candidate 0: ratio = 0.78
+            s0_fp16 = tl.where(maxabs == 0.0, 1.0, maxabs * 0.78).to(tl.float16)
+            s0_eff = tl.maximum(s0_fp16.to(tl.float32), 1e-12)[:, None]
+            ie0, ve0 = _nf4_encode_reg(z_even / s0_eff)
+            io0, vo0 = _nf4_encode_reg(z_odd / s0_eff)
+            de0 = ve0 * s0_eff - z_even
+            do0 = vo0 * s0_eff - z_odd
+            best_err = tl.sum(de0 * de0 + do0 * do0, axis=1)
+            best_scale = s0_fp16
+            best_packed = ((ie0 & 0x0F) | ((io0 & 0x0F) << 4)).to(tl.uint8)
+
+            # Candidate 1: ratio = 0.85
+            s1_fp16 = tl.where(maxabs == 0.0, 1.0, maxabs * 0.85).to(tl.float16)
+            s1_eff = tl.maximum(s1_fp16.to(tl.float32), 1e-12)[:, None]
+            ie1, ve1 = _nf4_encode_reg(z_even / s1_eff)
+            io1, vo1 = _nf4_encode_reg(z_odd / s1_eff)
+            de1 = ve1 * s1_eff - z_even
+            do1 = vo1 * s1_eff - z_odd
+            err1 = tl.sum(de1 * de1 + do1 * do1, axis=1)
+            better1 = err1 < best_err
+            best_err = tl.where(better1, err1, best_err)
+            best_scale = tl.where(better1, s1_fp16, best_scale)
+            packed1 = ((ie1 & 0x0F) | ((io1 & 0x0F) << 4)).to(tl.uint8)
+            best_packed = tl.where(better1[:, None], packed1, best_packed)
+
+            # Candidate 2: ratio = 0.92
+            s2_fp16 = tl.where(maxabs == 0.0, 1.0, maxabs * 0.92).to(tl.float16)
+            s2_eff = tl.maximum(s2_fp16.to(tl.float32), 1e-12)[:, None]
+            ie2, ve2 = _nf4_encode_reg(z_even / s2_eff)
+            io2, vo2 = _nf4_encode_reg(z_odd / s2_eff)
+            de2 = ve2 * s2_eff - z_even
+            do2 = vo2 * s2_eff - z_odd
+            err2 = tl.sum(de2 * de2 + do2 * do2, axis=1)
+            better2 = err2 < best_err
+            best_err = tl.where(better2, err2, best_err)
+            best_scale = tl.where(better2, s2_fp16, best_scale)
+            packed2 = ((ie2 & 0x0F) | ((io2 & 0x0F) << 4)).to(tl.uint8)
+            best_packed = tl.where(better2[:, None], packed2, best_packed)
+
+            # Candidate 3: ratio = 0.96
+            s3_fp16 = tl.where(maxabs == 0.0, 1.0, maxabs * 0.96).to(tl.float16)
+            s3_eff = tl.maximum(s3_fp16.to(tl.float32), 1e-12)[:, None]
+            ie3, ve3 = _nf4_encode_reg(z_even / s3_eff)
+            io3, vo3 = _nf4_encode_reg(z_odd / s3_eff)
+            de3 = ve3 * s3_eff - z_even
+            do3 = vo3 * s3_eff - z_odd
+            err3 = tl.sum(de3 * de3 + do3 * do3, axis=1)
+            better3 = err3 < best_err
+            best_err = tl.where(better3, err3, best_err)
+            best_scale = tl.where(better3, s3_fp16, best_scale)
+            packed3 = ((ie3 & 0x0F) | ((io3 & 0x0F) << 4)).to(tl.uint8)
+            best_packed = tl.where(better3[:, None], packed3, best_packed)
+
+            # Candidate 4: ratio = 1.00
+            s4_fp16 = tl.where(maxabs == 0.0, 1.0, maxabs).to(tl.float16)
+            s4_eff = tl.maximum(s4_fp16.to(tl.float32), 1e-12)[:, None]
+            ie4, ve4 = _nf4_encode_reg(z_even / s4_eff)
+            io4, vo4 = _nf4_encode_reg(z_odd / s4_eff)
+            de4 = ve4 * s4_eff - z_even
+            do4 = vo4 * s4_eff - z_odd
+            err4 = tl.sum(de4 * de4 + do4 * do4, axis=1)
+            better4 = err4 < best_err
+            best_scale = tl.where(better4, s4_fp16, best_scale)
+            packed4 = ((ie4 & 0x0F) | ((io4 & 0x0F) << 4)).to(tl.uint8)
+            best_packed = tl.where(better4[:, None], packed4, best_packed)
+        else:
+            best_scale = tl.where(maxabs == 0.0, 1.0, maxabs).to(tl.float16)
+            s_eff = tl.maximum(best_scale.to(tl.float32), 1e-12)[:, None]
+            ie, _ = _nf4_encode_reg(z_even / s_eff)
+            io, _ = _nf4_encode_reg(z_odd / s_eff)
+            best_packed = ((ie & 0x0F) | ((io & 0x0F) << 4)).to(tl.uint8)
+
+        tl.store(scales_ptr + g_offs, best_scale, mask=g_mask)
+        c_offs = g_offs[:, None] * HALF_GROUP + pair_offs[None, :]
+        tl.store(codes_ptr + c_offs, best_packed, mask=g_mask[:, None])
+
 
 def can_use_triton_readout(
     q_rot: torch.Tensor,
@@ -339,6 +479,37 @@ def fused_int4_group_quantize(
         total_groups,
         HALF_GROUP=half_group,
         BLOCK_GROUPS=block_groups,
+        num_warps=4,
+    )
+    return codes, scales
+
+
+def fused_nf4_group_quantize(
+    z: torch.Tensor,
+    group_size: int = 32,
+    clip_search: bool = True,
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Single-pass Triton group-32 NF4 quantize (+ optional 5-point clip search) + nibble pack."""
+    zf = z.float().contiguous()
+    orig_lead = zf.shape[:-1]
+    dv = zf.shape[-1]
+    num_groups_per_row = dv // group_size
+    total_groups = int(zf.numel() // group_size)
+    half_group = group_size // 2
+
+    codes = torch.empty((*orig_lead, dv // 2), dtype=torch.uint8, device=zf.device)
+    scales = torch.empty((*orig_lead, num_groups_per_row, 1), dtype=torch.float16, device=zf.device)
+
+    block_groups = 32
+    grid = (triton.cdiv(total_groups, block_groups),)
+    _fused_nf4_group_quantize_kernel[grid](
+        zf,
+        codes,
+        scales,
+        total_groups,
+        HALF_GROUP=half_group,
+        BLOCK_GROUPS=block_groups,
+        CLIP_SEARCH=bool(clip_search),
         num_warps=4,
     )
     return codes, scales

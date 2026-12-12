@@ -138,6 +138,13 @@ class BilateralHadamardTransform:
         self.iv = self.wv.reciprocal().contiguous()
         self.rotate_k = bool(rotate_k)
         self.rotate_v = bool(rotate_v)
+        # Precomputed fused 2D elementwise tensors to minimize full-state HBM passes
+        # in both forward() and inverse() while preserving exact transform order.
+        self._pre_scale_2d = (self.wk.unsqueeze(-1) * self.wv.unsqueeze(-2)).contiguous()
+        self._post_scale_2d = self._pre_scale_2d.reciprocal().contiguous()
+        mid_k = self.sk if self.rotate_k else torch.ones_like(self.sk)
+        mid_v = self.sv if self.rotate_v else torch.ones_like(self.sv)
+        self._mid_sign_2d = (mid_k.unsqueeze(-1) * mid_v.unsqueeze(-2)).contiguous()
 
     @classmethod
     def identity(
@@ -175,26 +182,34 @@ class BilateralHadamardTransform:
 
     def forward(self, s: torch.Tensor) -> torch.Tensor:
         """Apply H_k W_k S W_v H_v to state tensor S of shape [..., H, dk, dv]."""
-        z = s.float() * self._align_k(s.float(), self.wk)
-        if self.rotate_v:
-            z = z * self._align_v(z, self.wv)
-        elif not torch.allclose(self.wv, torch.ones_like(self.wv)):
-            z = z * self._align_v(z, self.wv)
+        sf = s.float()
+        if self._pre_scale_2d.device != sf.device:
+            self._pre_scale_2d = self._pre_scale_2d.to(device=sf.device)
+            self._mid_sign_2d = self._mid_sign_2d.to(device=sf.device)
+            self._post_scale_2d = self._post_scale_2d.to(device=sf.device)
+        z = sf * self._pre_scale_2d
         if self.rotate_k:
-            z = fwht(z, axis=-2) * self._align_k(z, self.sk)
+            z = fwht(z, axis=-2)
+        if self.rotate_k or self.rotate_v:
+            z = z * self._mid_sign_2d
         if self.rotate_v:
-            z = fwht(z * self._align_v(z, self.sv), axis=-1)
+            z = fwht(z, axis=-1)
         return z
 
     def inverse(self, z: torch.Tensor) -> torch.Tensor:
         """Apply W_k^{-1} H_k^T Z H_v^T W_v^{-1} to rotated tensor Z of shape [..., H, dk, dv]."""
         out = z.float()
+        if self._post_scale_2d.device != out.device:
+            self._pre_scale_2d = self._pre_scale_2d.to(device=out.device)
+            self._mid_sign_2d = self._mid_sign_2d.to(device=out.device)
+            self._post_scale_2d = self._post_scale_2d.to(device=out.device)
         if self.rotate_v:
-            out = fwht(out, axis=-1) * self._align_v(out, self.sv)
+            out = fwht(out, axis=-1)
+        if self.rotate_k or self.rotate_v:
+            out = out * self._mid_sign_2d
         if self.rotate_k:
-            out = fwht(out * self._align_k(out, self.sk), axis=-2)
-        out = out * self._align_k(out, self.ik) * self._align_v(out, self.iv)
-        return out
+            out = fwht(out, axis=-2)
+        return out * self._post_scale_2d
 
     def read(self, z: torch.Tensor, q: torch.Tensor) -> torch.Tensor:
         """Compute y = S_q^T q directly from rotated state Z without full inverse.

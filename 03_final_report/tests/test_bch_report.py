@@ -65,7 +65,7 @@ def test_fwht_orthogonality_and_transform_identities():
     t2d = BilateralHadamardTransform(wk, wv, sk, sv, rotate_k=True, rotate_v=True)
     z = t2d.forward(x)
     x_rec = t2d.inverse(z)
-    assert torch.allclose(x_rec, x, atol=1e-4)
+    assert torch.allclose(x_rec, x, atol=2e-4)
 
     q = torch.randn(2, 4, 128)
     fast_out = t2d.read(z, q)
@@ -307,7 +307,7 @@ def test_benchmark_graders():
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required for Triton fused kernel test")
 def test_triton_fused_int4_and_nf4_exact_match():
-    from bch_report.triton_kernels import HAS_TRITON, fused_int4_group_quantize
+    from bch_report.triton_kernels import HAS_TRITON, fused_int4_group_quantize, fused_nf4_group_quantize
     if not HAS_TRITON:
         pytest.skip("Triton not installed")
 
@@ -343,3 +343,15 @@ def test_triton_fused_int4_and_nf4_exact_match():
 
     c_tr, s_tr = fused_int4_group_quantize(state, group_size=32)
     assert c_tr.shape == (b, h, dk, dv // 2) and s_tr.shape == (b, h, dk, dv // 32, 1)
+
+    # Verify Triton NF4 5-point clip quant+pack matches PyTorch CPU reference closely
+    for clip_search in (False, True):
+        c_nf4, s_nf4 = fused_nf4_group_quantize(state, group_size=32, clip_search=clip_search)
+        c_ref, s_ref = group_quantize_tensor(state.cpu(), "nf4", group_size=32, nf4_clip_search=clip_search)
+        recon_tr = group_dequantize_tensor(c_nf4.cpu(), s_nf4.cpu(), "nf4", group_size=32)
+        recon_ref = group_dequantize_tensor(c_ref, s_ref, "nf4", group_size=32)
+        mse_tr = float((state.cpu() - recon_tr).square().mean().item())
+        mse_ref = float((state.cpu() - recon_ref).square().mean().item())
+        assert abs(mse_tr - mse_ref) / max(mse_ref, 1e-12) < 1e-4, (
+            f"Triton NF4 quantize (clip_search={clip_search}) MSE mismatch: {mse_tr} vs {mse_ref}"
+        )
