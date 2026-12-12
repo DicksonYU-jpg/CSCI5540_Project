@@ -28,10 +28,13 @@ from .triton_kernels import (
     can_use_triton_bch_quantize,
     can_use_triton_readout,
     fused_bch_quantize,
+    fused_bch_readout_128,
+    fused_damp_readout,
     fused_int4_group_quantize,
     fused_int4_state_readout,
     fused_int8_group_quantize,
     fused_int8_state_readout,
+    fused_leapquant_readout,
     fused_nf4_group_quantize,
     fused_nf4_state_readout,
 )
@@ -425,20 +428,16 @@ class DAMPQuantizer(BaseStateQuantizer):
 
         def _read(q: torch.Tensor) -> torch.Tensor:
             if self.precision in ("int8", "int4") and k_quant > 0 and can_use_triton_readout(q, lo_codes, lo_scales, self.group_size):
-                qf = q.float()
-                q_has_batch = qf.ndim == 3
-                if not q_has_batch:
-                    qf = qf.unsqueeze(0)
-                qb = qf.shape[0]
-                q_lo = torch.gather(qf, dim=2, index=quant_idx.unsqueeze(0).expand(qb, h, k_quant))
-                if self.precision == "int8":
-                    out = fused_int8_state_readout(q_lo, lo_codes, lo_scales, group_size=self.group_size)
-                else:
-                    out = fused_int4_state_readout(q_lo, lo_codes, lo_scales, group_size=self.group_size)
-                if k_fp16 > 0:
-                    q_hi = torch.gather(qf, dim=2, index=fp16_idx.unsqueeze(0).expand(qb, h, k_fp16))
-                    out = out + (q_hi.to(torch.float16).unsqueeze(-2) @ hi_vals).squeeze(-2).float()
-                return out if q_has_batch else out.squeeze(0)
+                return fused_damp_readout(
+                    q,
+                    lo_codes,
+                    lo_scales,
+                    quant_idx,
+                    hi_vals,
+                    fp16_idx,
+                    precision=self.precision,
+                    group_size=self.group_size,
+                )
             s = _dequant()
             return (q.float().unsqueeze(-2) @ s).squeeze(-2)
 
@@ -549,16 +548,16 @@ class LeapQuantQuantizer(BaseStateQuantizer):
 
         def _read(q: torch.Tensor) -> torch.Tensor:
             if self.precision in ("int8", "int4") and can_use_triton_readout(q, codes, scales, self.group_size):
-                q_scaled = q.float() * smoothing.squeeze(-1).float()
-                if self.precision == "int8":
-                    res_out = fused_int8_state_readout(q_scaled, codes, scales, group_size=self.group_size)
-                else:
-                    res_out = fused_int4_state_readout(q_scaled, codes, scales, group_size=self.group_size)
-                if left.shape[-1] > 0:
-                    qf_lr = q.to(dtype=left.dtype).unsqueeze(-2)
-                    lr_out = ((qf_lr @ left) @ right).squeeze(-2).float()
-                    return res_out + lr_out
-                return res_out
+                return fused_leapquant_readout(
+                    q,
+                    codes,
+                    scales,
+                    smoothing,
+                    left,
+                    right,
+                    precision=self.precision,
+                    group_size=self.group_size,
+                )
             s = _dequant()
             return (q.float().unsqueeze(-2) @ s).squeeze(-2)
 
@@ -625,12 +624,30 @@ class BCHAltQuantizer(BaseStateQuantizer):
         def _dequant() -> torch.Tensor:
             return self.transform.inverse(_dequant_rotated())
 
+        ik_dev = tr.ik.to(device=state.device, dtype=torch.float32).contiguous()
+        sk_dev = tr.sk.to(device=state.device, dtype=torch.float32).contiguous()
+        sv_dev = tr.sv.to(device=state.device, dtype=torch.float32).contiguous()
+        iv_dev = tr.iv.to(device=state.device, dtype=torch.float32).contiguous()
+
         def _read(q: torch.Tensor) -> torch.Tensor:
             if self.precision in ("int8", "int4", "nf4") and can_use_triton_readout(q, codes, scales, self.group_size):
-                tr = self.transform
-                qf = q.float() * tr.ik.to(device=q.device, dtype=torch.float32)
+                if tr.uv is None and q.shape[-1] == 128 and state.shape[-1] == 128:
+                    return fused_bch_readout_128(
+                        q,
+                        codes,
+                        scales,
+                        ik_dev,
+                        sk_dev,
+                        sv_dev,
+                        iv_dev,
+                        precision=self.precision,
+                        group_size=self.group_size,
+                        rotate_k=tr.rotate_k,
+                        rotate_v=tr.rotate_v,
+                    )
+                qf = q.float() * ik_dev
                 if tr.rotate_k:
-                    qf = fwht(qf, axis=-1) * tr.sk.to(device=q.device, dtype=torch.float32)
+                    qf = fwht(qf, axis=-1) * sk_dev
                 if self.precision == "int8":
                     out = fused_int8_state_readout(qf, codes, scales, group_size=self.group_size)
                 elif self.precision == "int4":
@@ -641,8 +658,8 @@ class BCHAltQuantizer(BaseStateQuantizer):
                     _, rv_inv = tr._ensure_v3_mats(out.device)
                     return (out.unsqueeze(-2) @ rv_inv).squeeze(-2)
                 if tr.rotate_v:
-                    out = fwht(out, axis=-1) * tr.sv.to(device=q.device, dtype=torch.float32)
-                return out * tr.iv.to(device=q.device, dtype=torch.float32)
+                    out = fwht(out, axis=-1) * sv_dev
+                return out * iv_dev
             return self.transform.read(_dequant_rotated(), q)
 
         return QuantizedState(

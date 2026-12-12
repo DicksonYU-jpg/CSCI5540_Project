@@ -95,6 +95,279 @@ if HAS_TRITON:
         return idx, val
 
     @triton.jit
+    def _fwht_1d_128_reg(x):
+        """7-stage normalized Walsh-Hadamard transform on a 128-element register vector.
+
+        Zero HBM traffic, zero H_0 matrix loads — pure register butterfly!
+        """
+        # Stage 0: stride 1 (blocks=64, w=1)
+        a, b = tl.split(tl.reshape(x, (64, 2)))
+        x = tl.reshape(tl.interleave(a + b, a - b), (128,))
+        # Stage 1: stride 2 (blocks=32, w=2)
+        a, b = tl.split(tl.trans(tl.reshape(x, (32, 2, 2)), (0, 2, 1)))
+        x = tl.reshape(tl.trans(tl.reshape(tl.interleave(a + b, a - b), (32, 2, 2)), (0, 2, 1)), (128,))
+        # Stage 2: stride 4 (blocks=16, w=4)
+        a, b = tl.split(tl.trans(tl.reshape(x, (16, 2, 4)), (0, 2, 1)))
+        x = tl.reshape(tl.trans(tl.reshape(tl.interleave(a + b, a - b), (16, 4, 2)), (0, 2, 1)), (128,))
+        # Stage 3: stride 8 (blocks=8, w=8)
+        a, b = tl.split(tl.trans(tl.reshape(x, (8, 2, 8)), (0, 2, 1)))
+        x = tl.reshape(tl.trans(tl.reshape(tl.interleave(a + b, a - b), (8, 8, 2)), (0, 2, 1)), (128,))
+        # Stage 4: stride 16 (blocks=4, w=16)
+        a, b = tl.split(tl.trans(tl.reshape(x, (4, 2, 16)), (0, 2, 1)))
+        x = tl.reshape(tl.trans(tl.reshape(tl.interleave(a + b, a - b), (4, 16, 2)), (0, 2, 1)), (128,))
+        # Stage 5: stride 32 (blocks=2, w=32)
+        a, b = tl.split(tl.trans(tl.reshape(x, (2, 2, 32)), (0, 2, 1)))
+        x = tl.reshape(tl.trans(tl.reshape(tl.interleave(a + b, a - b), (2, 32, 2)), (0, 2, 1)), (128,))
+        # Stage 6: stride 64 (blocks=1, w=64)
+        a, b = tl.split(tl.trans(tl.reshape(x, (1, 2, 64)), (0, 2, 1)))
+        x = tl.reshape(tl.trans(tl.reshape(tl.interleave(a + b, a - b), (1, 64, 2)), (0, 2, 1)), (128,))
+        return x * 0.08838834764831845
+
+    @triton.jit
+    def _fused_bch_readout_128_kernel(
+        q_ptr,
+        codes_ptr,
+        scales_ptr,
+        ik_ptr,
+        sk_ptr,
+        sv_ptr,
+        iv_ptr,
+        out_ptr,
+        NUM_HEADS,
+        NUM_GROUPS: tl.constexpr,
+        HALF_GROUP: tl.constexpr,
+        BLOCK_K: tl.constexpr,
+        PREC_MODE: tl.constexpr,  # 0=int4, 1=nf4, 2=int8
+        ROTATE_K: tl.constexpr,
+        ROTATE_V: tl.constexpr,
+    ):
+        """Single-kernel full BCH-Alt/v2 readout for D=128:
+        q -> *ik -> 1D FWHT -> *sk -> fused INT4/NF4/INT8 matvec -> 1D FWHT -> *sv -> *iv -> out.
+        ZERO intermediate HBM writes!
+        """
+        pid = tl.program_id(0)
+        head_id = pid % NUM_HEADS
+
+        offs128 = tl.arange(0, 128)
+        q_vec = tl.load(q_ptr + pid * 128 + offs128).to(tl.float32)
+        ik = tl.load(ik_ptr + head_id * 128 + offs128).to(tl.float32)
+        q_rot = q_vec * ik
+        if ROTATE_K:
+            sk = tl.load(sk_ptr + head_id * 128 + offs128).to(tl.float32)
+            q_rot = _fwht_1d_128_reg(q_rot) * sk
+
+        s_base = scales_ptr + pid * (128 * NUM_GROUPS)
+
+        if PREC_MODE == 2:
+            # INT8
+            c_base = codes_ptr + pid * (128 * 128)
+            grp_col = offs128 // (HALF_GROUP * 2)
+            acc = tl.zeros((128,), dtype=tl.float32)
+            for k0 in tl.static_range(0, 128, BLOCK_K):
+                k_offs = k0 + tl.arange(0, BLOCK_K)
+                # Slice q_rot[k0 : k0 + BLOCK_K] using mask sum or direct load? Wait:
+                # extract tile from q_rot via reshape!
+                q_tile = tl.reshape(q_rot, (128 // BLOCK_K, BLOCK_K))
+                # Easier & register-free: store q_rot? No, static mask select!
+                k_sel = (tl.arange(0, 128 // BLOCK_K) == (k0 // BLOCK_K))[:, None]
+                q_sub = tl.sum(tl.where(k_sel, q_tile, 0.0), axis=0)
+                c_val = tl.load(c_base + k_offs[:, None] * 128 + offs128[None, :]).to(tl.float32)
+                sc = tl.load(s_base + k_offs[:, None] * NUM_GROUPS + grp_col[None, :]).to(tl.float32)
+                acc += tl.sum((q_sub[:, None] * sc) * c_val, axis=0)
+            out_vec = acc
+        else:
+            # INT4 (0) or NF4 (1)
+            c_base = codes_ptr + pid * (128 * 64)
+            col64 = tl.arange(0, 64)
+            grp_col = col64 // HALF_GROUP
+            acc_even = tl.zeros((64,), dtype=tl.float32)
+            acc_odd = tl.zeros((64,), dtype=tl.float32)
+            q_tile = tl.reshape(q_rot, (128 // BLOCK_K, BLOCK_K))
+            for k0 in tl.static_range(0, 128, BLOCK_K):
+                k_offs = k0 + tl.arange(0, BLOCK_K)
+                k_sel = (tl.arange(0, 128 // BLOCK_K) == (k0 // BLOCK_K))[:, None]
+                q_sub = tl.sum(tl.where(k_sel, q_tile, 0.0), axis=0)
+                packed = tl.load(c_base + k_offs[:, None] * 64 + col64[None, :])
+                sc = tl.load(s_base + k_offs[:, None] * NUM_GROUPS + grp_col[None, :]).to(tl.float32)
+                q_sc = q_sub[:, None] * sc
+                if PREC_MODE == 0:
+                    lo_u = (packed & 0x0F).to(tl.int32)
+                    hi_u = ((packed >> 4) & 0x0F).to(tl.int32)
+                    lo_f = tl.where(lo_u >= 8, lo_u - 16, lo_u).to(tl.float32)
+                    hi_f = tl.where(hi_u >= 8, hi_u - 16, hi_u).to(tl.float32)
+                else:
+                    lo_f = _nf4_decode_reg((packed & 0x0F).to(tl.int32))
+                    hi_f = _nf4_decode_reg(((packed >> 4) & 0x0F).to(tl.int32))
+                acc_even += tl.sum(q_sc * lo_f, axis=0)
+                acc_odd += tl.sum(q_sc * hi_f, axis=0)
+            out_vec = tl.interleave(acc_even, acc_odd)
+
+        if ROTATE_V:
+            sv = tl.load(sv_ptr + head_id * 128 + offs128).to(tl.float32)
+            out_vec = _fwht_1d_128_reg(out_vec) * sv
+        iv = tl.load(iv_ptr + head_id * 128 + offs128).to(tl.float32)
+        out_vec = out_vec * iv
+        tl.store(out_ptr + pid * 128 + offs128, out_vec)
+
+    @triton.jit
+    def _fused_damp_readout_kernel(
+        q_ptr,
+        lo_codes_ptr,
+        lo_scales_ptr,
+        quant_idx_ptr,
+        hi_vals_ptr,
+        fp16_idx_ptr,
+        out_ptr,
+        NUM_HEADS,
+        DK: tl.constexpr,
+        K_QUANT: tl.constexpr,
+        K_FP16: tl.constexpr,
+        DV: tl.constexpr,
+        NUM_GROUPS: tl.constexpr,
+        HALF_GROUP: tl.constexpr,
+        BLOCK_K: tl.constexpr,
+        IS_INT8: tl.constexpr,
+    ):
+        """Single-kernel full DAMP readout: fused gather + quantized INT4/INT8 + FP16 channels."""
+        pid = tl.program_id(0)
+        head_id = pid % NUM_HEADS
+        q_base = q_ptr + pid * DK
+        s_base = lo_scales_ptr + pid * (K_QUANT * NUM_GROUPS)
+        qi_base = quant_idx_ptr + head_id * K_QUANT
+        hi_base = hi_vals_ptr + pid * (K_FP16 * DV)
+        fi_base = fp16_idx_ptr + head_id * K_FP16
+        o_base = out_ptr + pid * DV
+
+        if IS_INT8:
+            col = tl.arange(0, DV)
+            grp_col = col // (HALF_GROUP * 2)
+            c_base = lo_codes_ptr + pid * (K_QUANT * DV)
+            acc = tl.zeros((DV,), dtype=tl.float32)
+            for k0 in tl.static_range(0, K_QUANT, BLOCK_K):
+                k_offs = k0 + tl.arange(0, BLOCK_K)
+                k_mask = k_offs < K_QUANT
+                q_idx = tl.load(qi_base + k_offs, mask=k_mask, other=0)
+                q_vec = tl.load(q_base + q_idx, mask=k_mask, other=0.0).to(tl.float32)
+                c_val = tl.load(c_base + k_offs[:, None] * DV + col[None, :], mask=k_mask[:, None], other=0).to(tl.float32)
+                sc = tl.load(s_base + k_offs[:, None] * NUM_GROUPS + grp_col[None, :], mask=k_mask[:, None], other=0.0).to(tl.float32)
+                acc += tl.sum((q_vec[:, None] * sc) * c_val, axis=0)
+            out_vec = acc
+        else:
+            HALF_DV: tl.constexpr = DV // 2
+            col = tl.arange(0, HALF_DV)
+            grp_col = col // HALF_GROUP
+            c_base = lo_codes_ptr + pid * (K_QUANT * HALF_DV)
+            acc_even = tl.zeros((HALF_DV,), dtype=tl.float32)
+            acc_odd = tl.zeros((HALF_DV,), dtype=tl.float32)
+            for k0 in tl.static_range(0, K_QUANT, BLOCK_K):
+                k_offs = k0 + tl.arange(0, BLOCK_K)
+                k_mask = k_offs < K_QUANT
+                q_idx = tl.load(qi_base + k_offs, mask=k_mask, other=0)
+                q_vec = tl.load(q_base + q_idx, mask=k_mask, other=0.0).to(tl.float32)
+                packed = tl.load(c_base + k_offs[:, None] * HALF_DV + col[None, :], mask=k_mask[:, None], other=0)
+                sc = tl.load(s_base + k_offs[:, None] * NUM_GROUPS + grp_col[None, :], mask=k_mask[:, None], other=0.0).to(tl.float32)
+                q_sc = q_vec[:, None] * sc
+                lo_u = (packed & 0x0F).to(tl.int32)
+                hi_u = ((packed >> 4) & 0x0F).to(tl.int32)
+                lo_f = tl.where(lo_u >= 8, lo_u - 16, lo_u).to(tl.float32)
+                hi_f = tl.where(hi_u >= 8, hi_u - 16, hi_u).to(tl.float32)
+                acc_even += tl.sum(q_sc * lo_f, axis=0)
+                acc_odd += tl.sum(q_sc * hi_f, axis=0)
+            out_vec = tl.interleave(acc_even, acc_odd)
+
+        # Accumulate FP16 protected rows directly into out_vec in the same kernel
+        if K_FP16 > 0:
+            col_dv = tl.arange(0, DV)
+            for h0 in tl.static_range(0, K_FP16, 32):
+                h_offs = h0 + tl.arange(0, 32)
+                h_mask = h_offs < K_FP16
+                f_idx = tl.load(fi_base + h_offs, mask=h_mask, other=0)
+                q_hi = tl.load(q_base + f_idx, mask=h_mask, other=0.0).to(tl.float32)
+                h_val = tl.load(hi_base + h_offs[:, None] * DV + col_dv[None, :], mask=h_mask[:, None], other=0.0).to(tl.float32)
+                out_vec += tl.sum(q_hi[:, None] * h_val, axis=0)
+
+        tl.store(o_base + tl.arange(0, DV), out_vec)
+
+    @triton.jit
+    def _fused_leapquant_readout_kernel(
+        q_ptr,
+        codes_ptr,
+        scales_ptr,
+        smooth_ptr,
+        left_ptr,
+        right_ptr,
+        out_ptr,
+        DK: tl.constexpr,
+        DV: tl.constexpr,
+        RANK: tl.constexpr,
+        RANK_PAD: tl.constexpr,
+        NUM_GROUPS: tl.constexpr,
+        HALF_GROUP: tl.constexpr,
+        BLOCK_K: tl.constexpr,
+        IS_INT8: tl.constexpr,
+    ):
+        """Single-kernel full LeapQuant readout: (q * smooth) @ res_q + (q @ L) @ R."""
+        pid = tl.program_id(0)
+        q_base = q_ptr + pid * DK
+        sm_base = smooth_ptr + pid * DK
+        s_base = scales_ptr + pid * (DK * NUM_GROUPS)
+        l_base = left_ptr + pid * (DK * RANK)
+        r_base = right_ptr + pid * (RANK * DV)
+        o_base = out_ptr + pid * DV
+
+        r_offs = tl.arange(0, RANK_PAD)
+        r_mask = r_offs < RANK
+        ql_acc = tl.zeros((RANK_PAD,), dtype=tl.float32)
+
+        if IS_INT8:
+            col = tl.arange(0, DV)
+            grp_col = col // (HALF_GROUP * 2)
+            c_base = codes_ptr + pid * (DK * DV)
+            acc = tl.zeros((DV,), dtype=tl.float32)
+            for k0 in tl.static_range(0, DK, BLOCK_K):
+                k_offs = k0 + tl.arange(0, BLOCK_K)
+                q_vec = tl.load(q_base + k_offs).to(tl.float32)
+                sm = tl.load(sm_base + k_offs).to(tl.float32)
+                c_val = tl.load(c_base + k_offs[:, None] * DV + col[None, :]).to(tl.float32)
+                sc = tl.load(s_base + k_offs[:, None] * NUM_GROUPS + grp_col[None, :]).to(tl.float32)
+                acc += tl.sum(((q_vec * sm)[:, None] * sc) * c_val, axis=0)
+                if RANK > 0:
+                    l_tile = tl.load(l_base + k_offs[:, None] * RANK + r_offs[None, :], mask=r_mask[None, :], other=0.0).to(tl.float32)
+                    ql_acc += tl.sum(q_vec[:, None] * l_tile, axis=0)
+            out_vec = acc
+        else:
+            HALF_DV: tl.constexpr = DV // 2
+            col = tl.arange(0, HALF_DV)
+            grp_col = col // HALF_GROUP
+            c_base = codes_ptr + pid * (DK * HALF_DV)
+            acc_even = tl.zeros((HALF_DV,), dtype=tl.float32)
+            acc_odd = tl.zeros((HALF_DV,), dtype=tl.float32)
+            for k0 in tl.static_range(0, DK, BLOCK_K):
+                k_offs = k0 + tl.arange(0, BLOCK_K)
+                q_vec = tl.load(q_base + k_offs).to(tl.float32)
+                sm = tl.load(sm_base + k_offs).to(tl.float32)
+                packed = tl.load(c_base + k_offs[:, None] * HALF_DV + col[None, :])
+                sc = tl.load(s_base + k_offs[:, None] * NUM_GROUPS + grp_col[None, :]).to(tl.float32)
+                q_sc = (q_vec * sm)[:, None] * sc
+                lo_u = (packed & 0x0F).to(tl.int32)
+                hi_u = ((packed >> 4) & 0x0F).to(tl.int32)
+                lo_f = tl.where(lo_u >= 8, lo_u - 16, lo_u).to(tl.float32)
+                hi_f = tl.where(hi_u >= 8, hi_u - 16, hi_u).to(tl.float32)
+                acc_even += tl.sum(q_sc * lo_f, axis=0)
+                acc_odd += tl.sum(q_sc * hi_f, axis=0)
+                if RANK > 0:
+                    l_tile = tl.load(l_base + k_offs[:, None] * RANK + r_offs[None, :], mask=r_mask[None, :], other=0.0).to(tl.float32)
+                    ql_acc += tl.sum(q_vec[:, None] * l_tile, axis=0)
+            out_vec = tl.interleave(acc_even, acc_odd)
+
+        if RANK > 0:
+            col_dv = tl.arange(0, DV)
+            r_tile = tl.load(r_base + r_offs[:, None] * DV + col_dv[None, :], mask=r_mask[:, None], other=0.0).to(tl.float32)
+            out_vec += tl.sum(ql_acc[:, None] * r_tile, axis=0)
+
+        tl.store(o_base + tl.arange(0, DV), out_vec)
+
+    @triton.jit
     def _fused_int4_matvec_kernel(
         q_ptr,
         codes_ptr,
@@ -1015,3 +1288,155 @@ def fused_bch_quantize(
     if precision == "int8":
         return fused_int8_group_quantize(z_bf16, group_size=group_size)
     return fused_int4_group_quantize(z_bf16, group_size=group_size)
+
+
+def fused_bch_readout_128(
+    q: torch.Tensor,
+    codes: torch.Tensor,
+    scales: torch.Tensor,
+    ik: torch.Tensor,
+    sk: torch.Tensor,
+    sv: torch.Tensor,
+    iv: torch.Tensor,
+    *,
+    precision: str,
+    group_size: int = 32,
+    rotate_k: bool = True,
+    rotate_v: bool = True,
+) -> torch.Tensor:
+    """Single-kernel full BCH-Alt/v2 readout for D=128 (zero intermediate HBM writes)."""
+    lead_shape = q.shape[:-1]
+    num_heads = int(ik.shape[0])
+    n = int(q.numel() // 128)
+    num_groups = 128 // group_size
+    prec_mode = 2 if precision == "int8" else (1 if precision == "nf4" else 0)
+
+    q_flat = q.float().contiguous().view(n, 128)
+    c_flat = codes.contiguous().view(n, 128, -1)
+    s_flat = scales.contiguous().view(n, 128, num_groups)
+    out = torch.empty((n, 128), dtype=torch.float32, device=q.device)
+
+    _fused_bch_readout_128_kernel[(n,)](
+        q_flat,
+        c_flat,
+        s_flat,
+        ik,
+        sk,
+        sv,
+        iv,
+        out,
+        num_heads,
+        NUM_GROUPS=num_groups,
+        HALF_GROUP=group_size // 2,
+        BLOCK_K=64,
+        PREC_MODE=prec_mode,
+        ROTATE_K=bool(rotate_k),
+        ROTATE_V=bool(rotate_v),
+        num_warps=4 if prec_mode == 2 else 2,
+    )
+    return out.view(*lead_shape, 128)
+
+
+def fused_damp_readout(
+    q: torch.Tensor,
+    lo_codes: torch.Tensor,
+    lo_scales: torch.Tensor,
+    quant_idx: torch.Tensor,
+    hi_vals: torch.Tensor,
+    fp16_idx: torch.Tensor,
+    *,
+    precision: str,
+    group_size: int = 32,
+) -> torch.Tensor:
+    """Single-kernel full DAMP readout: fused gather + quantized INT4/INT8 + FP16 channels."""
+    lead_shape = q.shape[:-1]
+    dk = int(q.shape[-1])
+    num_heads = int(quant_idx.shape[0])
+    k_quant = int(quant_idx.shape[1])
+    k_fp16 = int(fp16_idx.shape[1])
+    is_int8 = precision == "int8"
+    dv = int(lo_codes.shape[-1]) if is_int8 else int(lo_codes.shape[-1]) * 2
+    num_groups = dv // group_size
+    n = int(q.numel() // dk)
+
+    q_flat = q.float().contiguous().view(n, dk)
+    c_flat = lo_codes.contiguous().view(n, k_quant, -1)
+    s_flat = lo_scales.contiguous().view(n, k_quant, num_groups)
+    h_flat = hi_vals.contiguous().view(n, k_fp16, dv)
+    out = torch.empty((n, dv), dtype=torch.float32, device=q.device)
+
+    block_k = 64 if k_quant >= 64 else (32 if k_quant >= 32 else 16)
+    _fused_damp_readout_kernel[(n,)](
+        q_flat,
+        c_flat,
+        s_flat,
+        quant_idx.contiguous(),
+        h_flat,
+        fp16_idx.contiguous(),
+        out,
+        num_heads,
+        DK=dk,
+        K_QUANT=k_quant,
+        K_FP16=k_fp16,
+        DV=dv,
+        NUM_GROUPS=num_groups,
+        HALF_GROUP=group_size // 2,
+        BLOCK_K=block_k,
+        IS_INT8=is_int8,
+        num_warps=4 if is_int8 else 2,
+    )
+    return out.view(*lead_shape, dv)
+
+
+def fused_leapquant_readout(
+    q: torch.Tensor,
+    codes: torch.Tensor,
+    scales: torch.Tensor,
+    smoothing: torch.Tensor,
+    left: torch.Tensor,
+    right: torch.Tensor,
+    *,
+    precision: str,
+    group_size: int = 32,
+) -> torch.Tensor:
+    """Single-kernel full LeapQuant readout: (q * smooth) @ res_q + (q @ L) @ R."""
+    lead_shape = q.shape[:-1]
+    dk = int(q.shape[-1])
+    is_int8 = precision == "int8"
+    dv = int(codes.shape[-1]) if is_int8 else int(codes.shape[-1]) * 2
+    rank = int(left.shape[-1])
+    rank_pad = 1
+    while rank_pad < max(rank, 1):
+        rank_pad *= 2
+    rank_pad = max(rank_pad, 4)
+    num_groups = dv // group_size
+    n = int(q.numel() // dk)
+
+    q_flat = q.float().contiguous().view(n, dk)
+    c_flat = codes.contiguous().view(n, dk, -1)
+    s_flat = scales.contiguous().view(n, dk, num_groups)
+    sm_flat = smoothing.contiguous().view(n, dk)
+    l_flat = left.contiguous().view(n, dk, rank)
+    r_flat = right.contiguous().view(n, rank, dv)
+    out = torch.empty((n, dv), dtype=torch.float32, device=q.device)
+
+    block_k = 64 if dk >= 64 else (32 if dk >= 32 else 16)
+    _fused_leapquant_readout_kernel[(n,)](
+        q_flat,
+        c_flat,
+        s_flat,
+        sm_flat,
+        l_flat,
+        r_flat,
+        out,
+        DK=dk,
+        DV=dv,
+        RANK=rank,
+        RANK_PAD=rank_pad,
+        NUM_GROUPS=num_groups,
+        HALF_GROUP=group_size // 2,
+        BLOCK_K=block_k,
+        IS_INT8=is_int8,
+        num_warps=4 if is_int8 else 2,
+    )
+    return out.view(*lead_shape, dv)

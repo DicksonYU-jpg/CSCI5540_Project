@@ -39,10 +39,10 @@
       "byte_breakdown": {
         "state_raw": 134217728
       },
-      "boundary_quant_ms": 0.0034,
-      "boundary_dequant_ms": 0.0009,
-      "fused_read_ms": 0.3363,
-      "window_amortized_ms": 0.33656,
+      "boundary_quant_ms": 0.004,
+      "boundary_dequant_ms": 0.0007,
+      "fused_read_ms": 0.3376,
+      "window_amortized_ms": 0.33783,
       "device": "cuda"
     },
     {
@@ -62,10 +62,10 @@
       "byte_breakdown": {
         "state_raw": 67108864
       },
-      "boundary_quant_ms": 0.5338,
+      "boundary_quant_ms": 0.5337,
       "boundary_dequant_ms": 0.5147,
-      "fused_read_ms": 0.1871,
-      "window_amortized_ms": 0.2205,
+      "fused_read_ms": 0.1805,
+      "window_amortized_ms": 0.21389,
       "device": "cuda"
     },
     {
@@ -86,10 +86,10 @@
         "codes": 33554432,
         "group_scales": 2097152
       },
-      "boundary_quant_ms": 1.8999,
-      "boundary_dequant_ms": 1.1429,
-      "fused_read_ms": 0.0963,
-      "window_amortized_ms": 0.21509,
+      "boundary_quant_ms": 1.8245,
+      "boundary_dequant_ms": 1.1462,
+      "fused_read_ms": 0.0961,
+      "window_amortized_ms": 0.21012,
       "device": "cuda"
     },
     {
@@ -112,10 +112,10 @@
         "fp16_protected_channels": 13631488,
         "channel_mask": 512
       },
-      "boundary_quant_ms": 2.3921,
-      "boundary_dequant_ms": 1.7096,
-      "fused_read_ms": 0.1821,
-      "window_amortized_ms": 0.33159,
+      "boundary_quant_ms": 2.4098,
+      "boundary_dequant_ms": 1.7391,
+      "fused_read_ms": 0.1264,
+      "window_amortized_ms": 0.27706,
       "device": "cuda"
     },
     {
@@ -138,10 +138,10 @@
         "row_smoothing": 524288,
         "compensators_lr": 4194304
       },
-      "boundary_quant_ms": 9.37,
-      "boundary_dequant_ms": 3.2823,
-      "fused_read_ms": 0.3053,
-      "window_amortized_ms": 0.89095,
+      "boundary_quant_ms": 9.372,
+      "boundary_dequant_ms": 3.2589,
+      "fused_read_ms": 0.1156,
+      "window_amortized_ms": 0.70131,
       "device": "cuda"
     },
     {
@@ -163,10 +163,10 @@
         "group_scales": 2097152,
         "transform_vectors": 17408
       },
-      "boundary_quant_ms": 1.6558,
-      "boundary_dequant_ms": 4.7168,
-      "fused_read_ms": 0.1753,
-      "window_amortized_ms": 0.27881,
+      "boundary_quant_ms": 1.6421,
+      "boundary_dequant_ms": 4.715,
+      "fused_read_ms": 0.0986,
+      "window_amortized_ms": 0.20128,
       "device": "cuda"
     },
     {
@@ -187,10 +187,10 @@
         "codes": 16777216,
         "group_scales": 2097152
       },
-      "boundary_quant_ms": 1.7864,
-      "boundary_dequant_ms": 3.4981,
-      "fused_read_ms": 0.0672,
-      "window_amortized_ms": 0.17889,
+      "boundary_quant_ms": 1.7831,
+      "boundary_dequant_ms": 3.5414,
+      "fused_read_ms": 0.0627,
+      "window_amortized_ms": 0.17415,
       "device": "cuda"
     },
     {
@@ -213,10 +213,10 @@
         "fp16_protected_channels": 13631488,
         "channel_mask": 512
       },
-      "boundary_quant_ms": 2.3713,
-      "boundary_dequant_ms": 3.5832,
-      "fused_read_ms": 0.2228,
-      "window_amortized_ms": 0.37105,
+      "boundary_quant_ms": 2.3895,
+      "boundary_dequant_ms": 3.6074,
+      "fused_read_ms": 0.0859,
+      "window_amortized_ms": 0.23522,
       "device": "cuda"
     },
     {
@@ -239,10 +239,10 @@
         "row_smoothing": 524288,
         "compensators_lr": 6291456
       },
-      "boundary_quant_ms": 9.9825,
-      "boundary_dequant_ms": 5.6562,
-      "fused_read_ms": 0.2302,
-      "window_amortized_ms": 0.8541,
+      "boundary_quant_ms": 10.0096,
+      "boundary_dequant_ms": 5.622,
+      "fused_read_ms": 0.0825,
+      "window_amortized_ms": 0.70806,
       "device": "cuda"
     },
     {
@@ -264,10 +264,10 @@
         "group_scales": 2097152,
         "transform_vectors": 17408
       },
-      "boundary_quant_ms": 1.593,
-      "boundary_dequant_ms": 7.0528,
-      "fused_read_ms": 0.1974,
-      "window_amortized_ms": 0.29692,
+      "boundary_quant_ms": 1.5786,
+      "boundary_dequant_ms": 7.0414,
+      "fused_read_ms": 0.0833,
+      "window_amortized_ms": 0.182,
       "device": "cuda"
     },
     {
@@ -289,10 +289,10 @@
         "group_scales": 2097152,
         "transform_vectors": 17408
       },
-      "boundary_quant_ms": 2.6295,
-      "boundary_dequant_ms": 8.6881,
-      "fused_read_ms": 0.1841,
-      "window_amortized_ms": 0.3484,
+      "boundary_quant_ms": 2.6138,
+      "boundary_dequant_ms": 8.5413,
+      "fused_read_ms": 0.1448,
+      "window_amortized_ms": 0.30816,
       "device": "cuda"
     },
     {
@@ -314,10 +314,10 @@
         "group_scales": 2097152,
         "transform_vectors": 8704
       },
-      "boundary_quant_ms": 0.6527,
-      "boundary_dequant_ms": 6.2493,
-      "fused_read_ms": 0.1284,
-      "window_amortized_ms": 0.16922,
+      "boundary_quant_ms": 0.7222,
+      "boundary_dequant_ms": 6.2642,
+      "fused_read_ms": 0.0692,
+      "window_amortized_ms": 0.11436,
       "device": "cuda"
     }
   ],
@@ -339,10 +339,10 @@
       "byte_breakdown": {
         "state_raw": 2097152
       },
-      "boundary_quant_ms": 0.0021,
-      "boundary_dequant_ms": 0.0011,
-      "fused_read_ms": 0.0288,
-      "window_amortized_ms": 0.02891,
+      "boundary_quant_ms": 0.0023,
+      "boundary_dequant_ms": 0.0014,
+      "fused_read_ms": 0.0333,
+      "window_amortized_ms": 0.0334,
       "device": "cuda"
     },
     {
@@ -362,10 +362,10 @@
       "byte_breakdown": {
         "state_raw": 1048576
       },
-      "boundary_quant_ms": 0.0119,
-      "boundary_dequant_ms": 0.01,
-      "fused_read_ms": 0.0535,
-      "window_amortized_ms": 0.0542,
+      "boundary_quant_ms": 0.0123,
+      "boundary_dequant_ms": 0.0115,
+      "fused_read_ms": 0.06,
+      "window_amortized_ms": 0.06078,
       "device": "cuda"
     },
     {
@@ -386,10 +386,10 @@
         "codes": 262144,
         "group_scales": 32768
       },
-      "boundary_quant_ms": 0.0683,
-      "boundary_dequant_ms": 0.4169,
-      "fused_read_ms": 0.0767,
-      "window_amortized_ms": 0.08096,
+      "boundary_quant_ms": 0.0736,
+      "boundary_dequant_ms": 0.1657,
+      "fused_read_ms": 0.0332,
+      "window_amortized_ms": 0.03778,
       "device": "cuda"
     },
     {
@@ -412,10 +412,10 @@
         "fp16_protected_channels": 212992,
         "channel_mask": 512
       },
-      "boundary_quant_ms": 0.5467,
-      "boundary_dequant_ms": 0.3377,
-      "fused_read_ms": 0.1737,
-      "window_amortized_ms": 0.20791,
+      "boundary_quant_ms": 0.2919,
+      "boundary_dequant_ms": 0.2084,
+      "fused_read_ms": 0.0551,
+      "window_amortized_ms": 0.07338,
       "device": "cuda"
     },
     {
@@ -438,10 +438,10 @@
         "row_smoothing": 8192,
         "compensators_lr": 98304
       },
-      "boundary_quant_ms": 2.3477,
-      "boundary_dequant_ms": 0.3889,
-      "fused_read_ms": 0.1888,
-      "window_amortized_ms": 0.33549,
+      "boundary_quant_ms": 2.3886,
+      "boundary_dequant_ms": 0.3252,
+      "fused_read_ms": 0.0417,
+      "window_amortized_ms": 0.19097,
       "device": "cuda"
     },
     {
@@ -463,10 +463,10 @@
         "group_scales": 32768,
         "transform_vectors": 17408
       },
-      "boundary_quant_ms": 0.104,
-      "boundary_dequant_ms": 0.2686,
-      "fused_read_ms": 0.1357,
-      "window_amortized_ms": 0.14222,
+      "boundary_quant_ms": 0.1092,
+      "boundary_dequant_ms": 0.2824,
+      "fused_read_ms": 0.0428,
+      "window_amortized_ms": 0.0496,
       "device": "cuda"
     },
     {
@@ -488,10 +488,10 @@
         "group_scales": 32768,
         "transform_vectors": 17408
       },
-      "boundary_quant_ms": 0.1681,
-      "boundary_dequant_ms": 0.3565,
-      "fused_read_ms": 0.1368,
-      "window_amortized_ms": 0.14727,
+      "boundary_quant_ms": 0.1595,
+      "boundary_dequant_ms": 0.298,
+      "fused_read_ms": 0.0566,
+      "window_amortized_ms": 0.06662,
       "device": "cuda"
     },
     {
@@ -511,10 +511,10 @@
       "byte_breakdown": {
         "state_raw": 8388608
       },
-      "boundary_quant_ms": 0.0021,
-      "boundary_dequant_ms": 0.0012,
-      "fused_read_ms": 0.0297,
-      "window_amortized_ms": 0.02979,
+      "boundary_quant_ms": 0.0023,
+      "boundary_dequant_ms": 0.0006,
+      "fused_read_ms": 0.0649,
+      "window_amortized_ms": 0.06509,
       "device": "cuda"
     },
     {
@@ -534,10 +534,10 @@
       "byte_breakdown": {
         "state_raw": 4194304
       },
-      "boundary_quant_ms": 0.0332,
-      "boundary_dequant_ms": 0.0409,
-      "fused_read_ms": 0.0545,
-      "window_amortized_ms": 0.05659,
+      "boundary_quant_ms": 0.0343,
+      "boundary_dequant_ms": 0.0337,
+      "fused_read_ms": 0.0564,
+      "window_amortized_ms": 0.05856,
       "device": "cuda"
     },
     {
@@ -558,10 +558,10 @@
         "codes": 1048576,
         "group_scales": 131072
       },
-      "boundary_quant_ms": 0.1155,
-      "boundary_dequant_ms": 0.3326,
-      "fused_read_ms": 0.0341,
-      "window_amortized_ms": 0.04132,
+      "boundary_quant_ms": 0.1152,
+      "boundary_dequant_ms": 0.3232,
+      "fused_read_ms": 0.0347,
+      "window_amortized_ms": 0.04195,
       "device": "cuda"
     },
     {
@@ -584,10 +584,10 @@
         "fp16_protected_channels": 851968,
         "channel_mask": 512
       },
-      "boundary_quant_ms": 0.2857,
-      "boundary_dequant_ms": 0.2459,
-      "fused_read_ms": 0.1916,
-      "window_amortized_ms": 0.20944,
+      "boundary_quant_ms": 0.3417,
+      "boundary_dequant_ms": 0.2447,
+      "fused_read_ms": 0.0799,
+      "window_amortized_ms": 0.10126,
       "device": "cuda"
     },
     {
@@ -610,10 +610,10 @@
         "row_smoothing": 32768,
         "compensators_lr": 393216
       },
-      "boundary_quant_ms": 2.6488,
-      "boundary_dequant_ms": 0.3794,
-      "fused_read_ms": 0.2072,
-      "window_amortized_ms": 0.37271,
+      "boundary_quant_ms": 2.3441,
+      "boundary_dequant_ms": 0.3959,
+      "fused_read_ms": 0.0477,
+      "window_amortized_ms": 0.19415,
       "device": "cuda"
     },
     {
@@ -635,10 +635,10 @@
         "group_scales": 131072,
         "transform_vectors": 17408
       },
-      "boundary_quant_ms": 0.109,
-      "boundary_dequant_ms": 0.4888,
-      "fused_read_ms": 0.1564,
-      "window_amortized_ms": 0.16318,
+      "boundary_quant_ms": 0.1294,
+      "boundary_dequant_ms": 0.5023,
+      "fused_read_ms": 0.0478,
+      "window_amortized_ms": 0.05588,
       "device": "cuda"
     },
     {
@@ -660,10 +660,10 @@
         "group_scales": 131072,
         "transform_vectors": 17408
       },
-      "boundary_quant_ms": 0.1761,
-      "boundary_dequant_ms": 0.6324,
-      "fused_read_ms": 0.142,
-      "window_amortized_ms": 0.15296,
+      "boundary_quant_ms": 0.1763,
+      "boundary_dequant_ms": 0.6275,
+      "fused_read_ms": 0.0357,
+      "window_amortized_ms": 0.04673,
       "device": "cuda"
     },
     {
@@ -683,10 +683,10 @@
       "byte_breakdown": {
         "state_raw": 33554432
       },
-      "boundary_quant_ms": 0.0021,
+      "boundary_quant_ms": 0.002,
       "boundary_dequant_ms": 0.0012,
-      "fused_read_ms": 0.086,
-      "window_amortized_ms": 0.08611,
+      "fused_read_ms": 0.0858,
+      "window_amortized_ms": 0.0859,
       "device": "cuda"
     },
     {
@@ -707,9 +707,9 @@
         "state_raw": 16777216
       },
       "boundary_quant_ms": 0.1267,
-      "boundary_dequant_ms": 0.1395,
-      "fused_read_ms": 0.0577,
-      "window_amortized_ms": 0.06561,
+      "boundary_dequant_ms": 0.1361,
+      "fused_read_ms": 0.1005,
+      "window_amortized_ms": 0.10843,
       "device": "cuda"
     },
     {
@@ -730,10 +730,10 @@
         "codes": 4194304,
         "group_scales": 524288
       },
-      "boundary_quant_ms": 0.4528,
-      "boundary_dequant_ms": 0.9028,
-      "fused_read_ms": 0.0425,
-      "window_amortized_ms": 0.07084,
+      "boundary_quant_ms": 0.4527,
+      "boundary_dequant_ms": 0.907,
+      "fused_read_ms": 0.0334,
+      "window_amortized_ms": 0.06167,
       "device": "cuda"
     },
     {
@@ -756,10 +756,10 @@
         "fp16_protected_channels": 3407872,
         "channel_mask": 512
       },
-      "boundary_quant_ms": 0.7255,
-      "boundary_dequant_ms": 0.9384,
-      "fused_read_ms": 0.2713,
-      "window_amortized_ms": 0.3166,
+      "boundary_quant_ms": 0.6891,
+      "boundary_dequant_ms": 0.9315,
+      "fused_read_ms": 0.0536,
+      "window_amortized_ms": 0.09665,
       "device": "cuda"
     },
     {
@@ -782,10 +782,10 @@
         "row_smoothing": 131072,
         "compensators_lr": 1572864
       },
-      "boundary_quant_ms": 2.8655,
-      "boundary_dequant_ms": 1.4396,
-      "fused_read_ms": 0.1849,
-      "window_amortized_ms": 0.36402,
+      "boundary_quant_ms": 2.8766,
+      "boundary_dequant_ms": 1.4428,
+      "fused_read_ms": 0.0401,
+      "window_amortized_ms": 0.21993,
       "device": "cuda"
     },
     {
@@ -807,10 +807,10 @@
         "group_scales": 524288,
         "transform_vectors": 17408
       },
-      "boundary_quant_ms": 0.4273,
-      "boundary_dequant_ms": 1.8296,
-      "fused_read_ms": 0.1607,
-      "window_amortized_ms": 0.18741,
+      "boundary_quant_ms": 0.4204,
+      "boundary_dequant_ms": 1.8248,
+      "fused_read_ms": 0.0369,
+      "window_amortized_ms": 0.06317,
       "device": "cuda"
     },
     {
@@ -832,10 +832,10 @@
         "group_scales": 524288,
         "transform_vectors": 17408
       },
-      "boundary_quant_ms": 0.6796,
-      "boundary_dequant_ms": 2.3936,
-      "fused_read_ms": 0.1501,
-      "window_amortized_ms": 0.19262,
+      "boundary_quant_ms": 0.6873,
+      "boundary_dequant_ms": 2.2586,
+      "fused_read_ms": 0.0431,
+      "window_amortized_ms": 0.08603,
       "device": "cuda"
     },
     {
@@ -855,10 +855,10 @@
       "byte_breakdown": {
         "state_raw": 67108864
       },
-      "boundary_quant_ms": 0.0024,
-      "boundary_dequant_ms": 0.0012,
-      "fused_read_ms": 0.167,
-      "window_amortized_ms": 0.16716,
+      "boundary_quant_ms": 0.002,
+      "boundary_dequant_ms": 0.0007,
+      "fused_read_ms": 0.1669,
+      "window_amortized_ms": 0.16703,
       "device": "cuda"
     },
     {
@@ -878,10 +878,10 @@
       "byte_breakdown": {
         "state_raw": 33554432
       },
-      "boundary_quant_ms": 0.2621,
-      "boundary_dequant_ms": 0.2525,
-      "fused_read_ms": 0.1061,
-      "window_amortized_ms": 0.12247,
+      "boundary_quant_ms": 0.2641,
+      "boundary_dequant_ms": 0.2519,
+      "fused_read_ms": 0.0984,
+      "window_amortized_ms": 0.11488,
       "device": "cuda"
     },
     {
@@ -902,10 +902,10 @@
         "codes": 8388608,
         "group_scales": 1048576
       },
-      "boundary_quant_ms": 0.8919,
-      "boundary_dequant_ms": 1.7755,
-      "fused_read_ms": 0.0701,
-      "window_amortized_ms": 0.12585,
+      "boundary_quant_ms": 0.9002,
+      "boundary_dequant_ms": 1.7644,
+      "fused_read_ms": 0.0375,
+      "window_amortized_ms": 0.09381,
       "device": "cuda"
     },
     {
@@ -928,10 +928,10 @@
         "fp16_protected_channels": 6815744,
         "channel_mask": 512
       },
-      "boundary_quant_ms": 1.2592,
-      "boundary_dequant_ms": 1.8346,
-      "fused_read_ms": 0.1867,
-      "window_amortized_ms": 0.26542,
+      "boundary_quant_ms": 1.3156,
+      "boundary_dequant_ms": 1.8318,
+      "fused_read_ms": 0.0843,
+      "window_amortized_ms": 0.1665,
       "device": "cuda"
     },
     {
@@ -954,10 +954,10 @@
         "row_smoothing": 262144,
         "compensators_lr": 3145728
       },
-      "boundary_quant_ms": 5.1525,
-      "boundary_dequant_ms": 2.7905,
-      "fused_read_ms": 0.417,
-      "window_amortized_ms": 0.73903,
+      "boundary_quant_ms": 5.2262,
+      "boundary_dequant_ms": 2.8333,
+      "fused_read_ms": 0.0444,
+      "window_amortized_ms": 0.37104,
       "device": "cuda"
     },
     {
@@ -979,10 +979,10 @@
         "group_scales": 1048576,
         "transform_vectors": 17408
       },
-      "boundary_quant_ms": 0.7882,
-      "boundary_dequant_ms": 3.5771,
-      "fused_read_ms": 0.3488,
-      "window_amortized_ms": 0.39807,
+      "boundary_quant_ms": 0.7911,
+      "boundary_dequant_ms": 3.5846,
+      "fused_read_ms": 0.0455,
+      "window_amortized_ms": 0.09491,
       "device": "cuda"
     },
     {
@@ -1004,10 +1004,10 @@
         "group_scales": 1048576,
         "transform_vectors": 17408
       },
-      "boundary_quant_ms": 1.3022,
-      "boundary_dequant_ms": 4.4085,
-      "fused_read_ms": 0.1335,
-      "window_amortized_ms": 0.21488,
+      "boundary_quant_ms": 1.3257,
+      "boundary_dequant_ms": 4.3184,
+      "fused_read_ms": 0.0763,
+      "window_amortized_ms": 0.15914,
       "device": "cuda"
     },
     {
@@ -1027,10 +1027,10 @@
       "byte_breakdown": {
         "state_raw": 134217728
       },
-      "boundary_quant_ms": 0.002,
-      "boundary_dequant_ms": 0.001,
-      "fused_read_ms": 0.342,
-      "window_amortized_ms": 0.34214,
+      "boundary_quant_ms": 0.0021,
+      "boundary_dequant_ms": 0.0007,
+      "fused_read_ms": 0.3318,
+      "window_amortized_ms": 0.3319,
       "device": "cuda"
     },
     {
@@ -1050,10 +1050,10 @@
       "byte_breakdown": {
         "state_raw": 67108864
       },
-      "boundary_quant_ms": 0.5115,
-      "boundary_dequant_ms": 0.4998,
-      "fused_read_ms": 0.1841,
-      "window_amortized_ms": 0.21605,
+      "boundary_quant_ms": 0.4991,
+      "boundary_dequant_ms": 0.5023,
+      "fused_read_ms": 0.1837,
+      "window_amortized_ms": 0.21486,
       "device": "cuda"
     },
     {
@@ -1074,10 +1074,10 @@
         "codes": 16777216,
         "group_scales": 2097152
       },
-      "boundary_quant_ms": 1.8341,
-      "boundary_dequant_ms": 3.4902,
-      "fused_read_ms": 0.0634,
-      "window_amortized_ms": 0.17805,
+      "boundary_quant_ms": 1.756,
+      "boundary_dequant_ms": 3.4535,
+      "fused_read_ms": 0.0638,
+      "window_amortized_ms": 0.17354,
       "device": "cuda"
     },
     {
@@ -1100,10 +1100,10 @@
         "fp16_protected_channels": 13631488,
         "channel_mask": 512
       },
-      "boundary_quant_ms": 2.4161,
-      "boundary_dequant_ms": 3.5746,
-      "fused_read_ms": 0.2476,
-      "window_amortized_ms": 0.39857,
+      "boundary_quant_ms": 2.3416,
+      "boundary_dequant_ms": 3.5374,
+      "fused_read_ms": 0.0902,
+      "window_amortized_ms": 0.23657,
       "device": "cuda"
     },
     {
@@ -1126,10 +1126,10 @@
         "row_smoothing": 524288,
         "compensators_lr": 6291456
       },
-      "boundary_quant_ms": 10.0394,
-      "boundary_dequant_ms": 5.6182,
-      "fused_read_ms": 0.1836,
-      "window_amortized_ms": 0.81111,
+      "boundary_quant_ms": 10.0238,
+      "boundary_dequant_ms": 5.6915,
+      "fused_read_ms": 0.0778,
+      "window_amortized_ms": 0.70431,
       "device": "cuda"
     },
     {
@@ -1151,10 +1151,10 @@
         "group_scales": 2097152,
         "transform_vectors": 17408
       },
-      "boundary_quant_ms": 1.6357,
-      "boundary_dequant_ms": 6.9698,
-      "fused_read_ms": 0.3089,
-      "window_amortized_ms": 0.41114,
+      "boundary_quant_ms": 1.5529,
+      "boundary_dequant_ms": 7.0681,
+      "fused_read_ms": 0.0794,
+      "window_amortized_ms": 0.17648,
       "device": "cuda"
     },
     {
@@ -1176,10 +1176,10 @@
         "group_scales": 2097152,
         "transform_vectors": 17408
       },
-      "boundary_quant_ms": 2.581,
-      "boundary_dequant_ms": 8.5855,
-      "fused_read_ms": 0.1845,
-      "window_amortized_ms": 0.3458,
+      "boundary_quant_ms": 2.5861,
+      "boundary_dequant_ms": 8.8065,
+      "fused_read_ms": 0.1422,
+      "window_amortized_ms": 0.30386,
       "device": "cuda"
     }
   ]
