@@ -365,10 +365,9 @@ class CalibrationStatsCollector:
         bsz = int(sf.shape[0])
         st["E_sum"] += sf.square().sum(dim=0).cpu().double()
 
-        # BCH-v3: project state into U_v eigenbasis and accumulate L_p kurtosis-aware energy
-        uv = st["uv"].to(device=sf.device, dtype=torch.float32)
-        s_rot = sf @ uv
-        st["E_v3_lp_sum"] += s_rot.abs().pow(self.v3_energy_p).sum(dim=0).cpu().double()
+        # BCH-v3: L_p kurtosis-aware energy in original coordinate basis (preserves
+        # sparse coordinate-axis outlier damping before 2D Hadamard & zero-overhead shared H_0)
+        st["E_v3_lp_sum"] += sf.abs().pow(self.v3_energy_p).sum(dim=0).cpu().double()
 
         # Accumulate per-key-channel naive INT4 & INT8 quantization error energy for DAMP
         for prec, key in (("int4", "damp_err_int4_sum"), ("int8", "damp_err_int8_sum")):
@@ -390,10 +389,8 @@ class CalibrationStatsCollector:
         st = self._layers[int(layer_idx)]
         gf = grad_o.detach().float()
         qf = q.detach().float()
-        uv = st["uv"].to(device=gf.device, dtype=torch.float32)
-        # Value Fisher energy in U_v eigenbasis: E[(grad_o @ U_v)_j^2]
-        g_rot = torch.einsum("bthd,hdk->bthk", gf, uv)
-        st["F_v_sum"] += g_rot.square().sum(dim=(0, 1)).cpu().double()
+        # Value Fisher energy in original coordinate basis: E[(dL/do_j)^2]
+        st["F_v_sum"] += gf.square().sum(dim=(0, 1)).cpu().double()
         # Exact Key Fisher energy via chain rule: E[q_{t,u}^2 * ||grad_o_t||_2^2]
         tok_w = gf.square().sum(dim=-1, keepdim=True)  # [B, T, H, 1]
         st["Q_fisher_sum"] += (qf.square() * tok_w).sum(dim=(0, 1)).cpu().double()
@@ -424,9 +421,9 @@ class CalibrationStatsCollector:
             wk_1d, wv_1d = solve_bch_v2_closed_form(E, Q, gamma, M, w_min=w_min, w_max=w_max)
             sk, sv = make_random_signs(layer_idx, st["num_heads"], st["dk"], st["dv"], seed=seed)
 
-            # BCH-v3: L_p kurtosis-aware energy in U_v eigenbasis + Fisher-blended sensitivity
+            # BCH-v3 (Clean): L_p kurtosis-aware energy + Fisher-blended sensitivity (zero inference overhead)
             E_v3 = (st["E_v3_lp_sum"] / e_cnt).clamp_min(1e-24).pow(2.0 / self.v3_energy_p)
-            M_v3 = st["eigvals"].clamp_min(1e-12)
+            M_v3 = M.clamp_min(1e-12)
             Q_v3 = Q.clamp_min(1e-12)
             alpha_f = float(max(0.0, min(1.0, self.v3_fisher_alpha)))
             if st["fisher_token_count"] > 0 and alpha_f > 0.0:
@@ -463,7 +460,7 @@ class CalibrationStatsCollector:
                 "wv_1d": wv_1d,
                 "wk_v3": bcd_v3.wk,
                 "wv_v3": bcd_v3.wv,
-                "uv_v3": st["uv"].float(),
+                "uv_v3": None,
                 "sk": sk,
                 "sv": sv,
                 "E": E.float(),
