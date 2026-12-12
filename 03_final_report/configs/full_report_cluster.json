@@ -21,7 +21,11 @@
     "dataset": "mindchain/wikitext2",
     "split": "train",
     "num_chunks": 35,
-    "seq_len": 2048
+    "seq_len": 2048,
+    "fisher_chunks": 8,
+    "fisher_seq_len": 512,
+    "v3_energy_p": 3.0,
+    "v3_fisher_alpha": 0.5
   },
   "benchmarks": [
     "MathArena/aime_2026",
@@ -35,6 +39,8 @@
     ["leapquant", "int4"],
     ["bch_alt", "int8"],
     ["bch_alt", "int4"],
-    ["bch_alt", "nf4"]
+    ["bch_alt", "nf4"],
+    ["bch_v3", "int4"],
+    ["bch_v3", "nf4"]
   ]
 }
