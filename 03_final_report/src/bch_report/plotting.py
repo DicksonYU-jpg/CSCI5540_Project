@@ -215,7 +215,7 @@ def plot_wikitext_comparison(
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.0, 4.4))
 
     labels = [r["label"] for r in quant_rows]
-    omse = [max(float(r.get("output_mse", 1e-12)), 1e-12) for r in quant_rows]
+    omse = [max(float(r.get("output_mse", 1e-16)), 1e-16) for r in quant_rows]
     ppls = [float(r.get("perplexity", 0.0)) for r in quant_rows]
     colors = ["#E45756" if "BCH" in l else ("#F58518" if "Leap" in l else ("#54A24B" if "DAMP" in l else "#7F7F7F")) for l in labels]
     x = np.arange(len(labels))
@@ -229,12 +229,17 @@ def plot_wikitext_comparison(
     ax1.grid(axis="y", alpha=0.25)
 
     ax2.bar(x, ppls, color=colors, edgecolor="black", linewidth=0.6)
+    valid_ppls = [p for p in ppls if p > 0]
+    if valid_ppls and max(valid_ppls) > 3.0 * float(np.median(valid_ppls)):
+        ax2.set_yscale("log")
+        ax2.set_ylabel("WikiText-2 Perplexity (log scale)")
+    else:
+        ax2.set_ylabel("WikiText-2 Perplexity (Lower is Better)")
     if fp_row is not None and fp_row.get("perplexity"):
         ax2.axhline(float(fp_row["perplexity"]), color="#222222", linestyle="--", linewidth=1.4, label=f"FP16 Ceiling ({fp_row['perplexity']:.2f})")
         ax2.legend(fontsize=8.5)
     ax2.set_xticks(x)
     ax2.set_xticklabels(labels, rotation=32, ha="right")
-    ax2.set_ylabel("WikiText-2 Perplexity (Lower is Better)")
     ax2.set_title("(b) WikiText-2 Perplexity", fontweight="bold")
     ax2.grid(axis="y", alpha=0.25)
 

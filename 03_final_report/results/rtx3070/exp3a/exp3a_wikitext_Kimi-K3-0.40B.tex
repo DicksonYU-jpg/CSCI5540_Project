@@ -3,21 +3,23 @@
   \caption{WikiText-2 recurrent-state quantization fidelity on Kimi-K3-0.40B ($W=16$, group size $G=32$).}
   \label{tab:exp3a-kimi-k3-040b}
   \small
-  \begin{tabular}{@{}lrrrrr@{}}
+  \begin{tabular}{@{}lrrrrrr@{}}
     \toprule
-    Method & Eff. Bits & State MSE & Attn Out MSE & Out CosSim & WikiText PPL \\
+    Method & Eff. Bits & State MSE & W-State MSE & Attn Out MSE & Out CosSim & WikiText PPL \\
     \midrule
-    Full Precision (FP16) & 16.00 & 1.43e-11 & 3.13e-14 & 1.0000 & 59436823.324 \\
-    Naive AbsMax (INT8) & 8.50 & 1.61e-08 & 4.21e-11 & 1.0000 & 59172725.393 \\
-    DAMP (INT8) & 9.94 & 3.48e-09 & 5.18e-13 & 1.0000 & 59076211.980 \\
-    LeapQuant (INT8) & 13.00 & 8.47e-12 & 6.98e-15 & 1.0000 & 59455635.206 \\
-    BCH-Alt / Ours (INT8) & 9.56 & 5.28e-09 & 1.59e-12 & 1.0000 & 59451463.732 \\
-    Naive AbsMax (INT4) & 4.50 & 5.04e-06 & 1.28e-08 & 0.9997 & 59255988.786 \\
-    DAMP (INT4) & 6.69 & 1.12e-06 & 1.63e-10 & 0.9999 & 59161655.041 \\
-    LeapQuant (INT4) & 11.00 & 1.03e-06 & 1.25e-09 & 1.0000 & 59392044.932 \\
-    BCH-Alt / Ours (INT4) & 5.56 & 1.80e-06 & 1.03e-09 & 0.9999 & 59042469.488 \\
-    BCH-Alt / Ours (NF4) & 5.56 & 1.32e-06 & 6.03e-10 & 1.0000 & 59350472.946 \\
-    BCH-v2 1D (INT4) & 5.03 & 4.39e-06 & 6.03e-09 & 0.9998 & 59315101.600 \\
+    Full Precision (FP16) & 16.00 & 1.43e-11 & 4.22e-11 & 3.17e-14 & 1.0000 & 59394766.404 \\
+    Naive AbsMax (INT8) & 8.50 & 1.60e-08 & 3.78e-08 & 4.21e-11 & 1.0000 & 59197302.198 \\
+    DAMP (INT8) & 9.94 & 3.48e-09 & 3.86e-09 & 5.21e-13 & 1.0000 & 59091807.128 \\
+    LeapQuant (INT8) & 13.00 & 7.07e-12 & 1.09e-11 & 6.70e-15 & 1.0000 & 59429078.985 \\
+    BCH-Alt / Ours (INT8) & 9.56 & 5.28e-09 & 4.87e-09 & 1.57e-12 & 1.0000 & 59394454.562 \\
+    Naive AbsMax (INT4) & 4.50 & 5.04e-06 & 1.20e-05 & 1.28e-08 & 0.9997 & 59210753.137 \\
+    DAMP (INT4) & 6.69 & 1.12e-06 & 1.20e-06 & 1.63e-10 & 0.9999 & 59199195.317 \\
+    LeapQuant (INT4) & 11.00 & 9.93e-07 & 1.71e-06 & 1.33e-09 & 1.0000 & 59484758.543 \\
+    BCH-Alt / Ours (INT4) & 5.56 & 1.80e-06 & 2.77e-06 & 1.03e-09 & 0.9999 & 58963868.226 \\
+    BCH-Alt / Ours (NF4) & 5.56 & 1.15e-06 & 1.45e-06 & 5.56e-10 & 1.0000 & 59413366.468 \\
+    Hadamard-Only (INT4) & 5.56 & 3.29e-06 & 5.46e-06 & 2.68e-09 & 0.9999 & 59470251.862 \\
+    BCH-NoTemporal (INT4) & 5.56 & 1.80e-06 & 2.78e-06 & 1.03e-09 & 0.9999 & 58986725.296 \\
+    BCH-v2 1D (INT4) & 5.03 & 4.39e-06 & 7.25e-06 & 6.03e-09 & 0.9998 & 59228814.981 \\
     \bottomrule
   \end{tabular}
 \end{table}

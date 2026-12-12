@@ -88,6 +88,7 @@ def group_quantize_tensor(
     precision: str,
     group_size: int = 32,
     scale_dtype: torch.dtype = torch.float16,
+    nf4_clip_search: bool = True,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
     """Group-wise quantization along the last axis.
 
@@ -96,6 +97,8 @@ def group_quantize_tensor(
         precision: One of 'int8', 'int4', 'nf4'.
         group_size: Elements per quantization group (default 32).
         scale_dtype: Storage dtype for group scales (default float16).
+        nf4_clip_search: For NF4, search candidate clip ratios against maxabs
+            to minimize per-group quantized reconstruction MSE (default True).
 
     Returns:
         (packed_codes, scales)
@@ -121,11 +124,29 @@ def group_quantize_tensor(
         return pack_int4(q), scale_stored
 
     if precision == "nf4":
+        midpoints = NF4_MIDPOINTS.to(device=xf.device, dtype=torch.float32)
+        if nf4_clip_search:
+            ratios = torch.tensor((0.78, 0.85, 0.92, 0.96, 1.00), device=xf.device, dtype=torch.float32)
+            ratio_view = ratios.view((len(ratios),) + (1,) * maxabs.ndim)
+            cand_scales = maxabs.unsqueeze(0) * ratio_view
+            cand_scales = torch.where(cand_scales == 0, torch.ones_like(cand_scales), cand_scales)
+            cand_stored = cand_scales.to(scale_dtype)
+            cand_eff = cand_stored.float().clamp_min(1e-12)
+            normed = (blocks.unsqueeze(0) / cand_eff).clamp(-1.0, 1.0)
+            idx_all = torch.bucketize(normed.contiguous(), midpoints)
+            lut = NF4_LEVELS.to(device=xf.device, dtype=torch.float32)
+            recon_all = lut[idx_all] * cand_eff
+            mse_all = (recon_all - blocks.unsqueeze(0)).square().mean(dim=-1)
+            best_r = mse_all.argmin(dim=0)
+            scale_stored = torch.gather(cand_stored, 0, best_r.unsqueeze(0).unsqueeze(-1)).squeeze(0)
+            best_idx_gather = best_r.unsqueeze(0).unsqueeze(-1).expand((1,) + blocks.shape)
+            idx = torch.gather(idx_all, 0, best_idx_gather).squeeze(0).flatten(-2)
+            return pack_uint4(idx), scale_stored
+
         scale = torch.where(maxabs == 0, torch.ones_like(maxabs), maxabs)
         scale_stored = scale.to(scale_dtype)
         scale_eff = scale_stored.float().clamp_min(1e-12)
         normed = (blocks / scale_eff).clamp(-1.0, 1.0)
-        midpoints = NF4_MIDPOINTS.to(device=xf.device, dtype=torch.float32)
         idx = torch.bucketize(normed.contiguous(), midpoints).flatten(-2)
         return pack_uint4(idx), scale_stored
 
@@ -569,6 +590,22 @@ def build_quantizer(
     if m in ("bch_alt", "bch", "ours"):
         if transform is None:
             raise ValueError("BCH-Alt quantizer requires a BilateralHadamardTransform")
+        return BCHAltQuantizer(transform=transform, precision=p, group_size=group_size)
+    if m == "hadamard_only":
+        if transform is None:
+            raise ValueError("hadamard_only quantizer requires a BilateralHadamardTransform")
+        id_transform = BilateralHadamardTransform(
+            wk=torch.ones_like(transform.wk),
+            wv=torch.ones_like(transform.wv),
+            sk=transform.sk,
+            sv=transform.sv,
+            rotate_k=True,
+            rotate_v=True,
+        )
+        return BCHAltQuantizer(transform=id_transform, precision=p, group_size=group_size)
+    if m == "bch_no_temporal":
+        if transform is None:
+            raise ValueError("bch_no_temporal quantizer requires a BilateralHadamardTransform")
         return BCHAltQuantizer(transform=transform, precision=p, group_size=group_size)
     if m in ("bch_v2", "bch1d"):
         if transform is None:

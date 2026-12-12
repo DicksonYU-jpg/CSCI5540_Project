@@ -31,6 +31,7 @@ def print_performance_table(
         prec = str(r.get("precision", "")).lower()
         ref_prec = "int4" if prec == "nf4" else prec
         s_mse = r.get("state_mse")
+        ws_mse = r.get("weighted_state_mse")
         o_mse = r.get("output_mse")
         ppl = r.get("perplexity")
         ebits = r.get("effective_bits")
@@ -54,6 +55,7 @@ def print_performance_table(
                 r.get("label", f"{r.get('method')}-{r.get('precision')}"),
                 f"{ebits:.2f}" if isinstance(ebits, (int, float)) else "-",
                 f"{s_mse:.3e}" if isinstance(s_mse, (int, float)) else "-",
+                f"{ws_mse:.3e}" if isinstance(ws_mse, (int, float)) and ws_mse > 0 else "-",
                 f"{o_mse:.3e}" if isinstance(o_mse, (int, float)) else "-",
                 f"{r.get('output_cosine', 0.0):.5f}" if isinstance(r.get("output_cosine"), (int, float)) else "-",
                 f"{ppl:.3f}" if isinstance(ppl, (int, float)) else "-",
@@ -66,6 +68,7 @@ def print_performance_table(
         "Method",
         "Eff Bits",
         "State MSE",
+        "W-State MSE",
         "Attn Output MSE",
         "Out CosSim",
         "WikiText PPL",

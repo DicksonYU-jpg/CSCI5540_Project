@@ -15,6 +15,7 @@ Supports resumable JSONL logging and multi-GPU sharding (--shard-count / --shard
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 import json
 from pathlib import Path
 import time
@@ -45,12 +46,17 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--model-label", default=None)
     p.add_argument("--calibration", default=None, help="Calibration .pt artifact (required for BCH-Alt / calibrated DAMP)")
     p.add_argument("--benchmark", required=True, choices=["aime_2026", "gpqa_diamond"])
-    p.add_argument("--method", required=True, choices=["fp16", "naive", "damp", "leapquant", "bch_alt", "bch_v2"])
+    p.add_argument(
+        "--method",
+        required=True,
+        choices=["fp16", "naive", "damp", "leapquant", "bch_alt", "bch_v2", "hadamard_only", "bch_no_temporal"],
+    )
     p.add_argument("--precision", default="int4", choices=["fp16", "bf16", "int8", "int4", "nf4"])
     p.add_argument("--output-dir", required=True)
     p.add_argument("--window-size", type=int, default=16)
     p.add_argument("--group-size", type=int, default=32)
     p.add_argument("--damp-fp16-ratio", type=float, default=0.20)
+    p.add_argument("--batch-size", type=int, default=1, help="Batch size for autoregressive generation")
     p.add_argument("--max-new-tokens", type=int, default=4096)
     p.add_argument("--max-items", type=int, default=None, help="Optional cap for smoke testing")
     p.add_argument("--shard-count", type=int, default=1)
@@ -104,17 +110,20 @@ def main() -> int:
     probe = LinearAttentionAdapter(model)
     quantizers: Optional[Dict[int, BaseStateQuantizer]] = None
     if args.method != "fp16":
-        t2d = build_layer_transforms_from_artifact(artifact, device=device, use_1d=False) if artifact else {}
-        t1d = build_layer_transforms_from_artifact(artifact, device=device, use_1d=True) if artifact else {}
+        transforms = (
+            build_layer_transforms_from_artifact(artifact, device=device, mode=args.method)
+            if (artifact and args.method in ("bch_alt", "bch_v2", "hadamard_only", "bch_no_temporal"))
+            else {}
+        )
         quantizers = {}
         for info in probe.layer_infos:
             idx = info.layer_idx
             t = None
             damp_idx = None
-            if args.method == "bch_alt":
-                t = t2d.get(idx) or BilateralHadamardTransform.identity(info.num_heads, info.dk, info.dv, layer_idx=idx, device=device)
+            if args.method in ("bch_alt", "hadamard_only", "bch_no_temporal"):
+                t = transforms.get(idx) or BilateralHadamardTransform.identity(info.num_heads, info.dk, info.dv, layer_idx=idx, device=device)
             elif args.method == "bch_v2":
-                t = t1d.get(idx) or BilateralHadamardTransform.identity(info.num_heads, info.dk, info.dv, layer_idx=idx, rotate_v=False, device=device)
+                t = transforms.get(idx) or BilateralHadamardTransform.identity(info.num_heads, info.dk, info.dv, layer_idx=idx, rotate_v=False, device=device)
             elif args.method == "damp" and artifact and str(idx) in artifact["layers"]:
                 rank_key = "damp_rank_int8" if prec == "int8" else "damp_rank_int4"
                 damp_idx = artifact["layers"][str(idx)][rank_key]
@@ -124,64 +133,90 @@ def main() -> int:
 
     print(f"[Exp3B] {run_tag}: {len(sharded_items)} items ({len(completed)} already completed)")
 
-    with jsonl_path.open("a", encoding="utf-8") as fout:
-        for item in tqdm(sharded_items, desc=run_tag):
-            if item["id"] in completed:
-                continue
-            raw_prompt = format_aime_prompt(item["problem"]) if args.benchmark == "aime_2026" else format_gpqa_prompt(item["problem"])
-            full_prompt = _build_prompt(tokenizer, raw_prompt)
-            enc = tokenizer(full_prompt, return_tensors="pt").to(device)
-            prompt_len = int(enc["input_ids"].shape[1])
+    tokenizer.padding_side = "left"
+    if tokenizer.pad_token_id is None and tokenizer.eos_token_id is not None:
+        tokenizer.pad_token_id = tokenizer.eos_token_id
+
+    pending_items = [it for it in sharded_items if it["id"] not in completed]
+    batch_size = max(1, int(args.batch_size))
+    adapter_ctx = (
+        LinearAttentionAdapter(
+            model,
+            quantizers=quantizers,
+            window_size=args.window_size,
+            autoregressive_decode=True,
+        )
+        if quantizers is not None
+        else nullcontext(None)
+    )
+
+    with jsonl_path.open("a", encoding="utf-8") as fout, adapter_ctx as adapter:
+        for start in tqdm(range(0, len(pending_items), batch_size), desc=run_tag):
+            batch = pending_items[start : start + batch_size]
+            if adapter is not None:
+                adapter.reset_decode_states()
+
+            batch_prompts = [
+                _build_prompt(
+                    tokenizer,
+                    format_aime_prompt(it["problem"]) if args.benchmark == "aime_2026" else format_gpqa_prompt(it["problem"]),
+                )
+                for it in batch
+            ]
+            enc = tokenizer(batch_prompts, return_tensors="pt", padding=True).to(device)
+            padded_prompt_len = int(enc["input_ids"].shape[1])
+            actual_prompt_lens = (
+                enc["attention_mask"].sum(dim=1).tolist()
+                if "attention_mask" in enc
+                else [padded_prompt_len] * len(batch)
+            )
 
             t0 = time.perf_counter()
-            if quantizers is None:
-                with torch.no_grad():
-                    gen_ids = model.generate(
-                        **enc,
-                        max_new_tokens=args.max_new_tokens,
-                        do_sample=False,
-                        use_cache=True,
-                        pad_token_id=tokenizer.pad_token_id,
-                    )
-            else:
-                with LinearAttentionAdapter(
-                    model,
-                    quantizers=quantizers,
-                    window_size=args.window_size,
-                    autoregressive_decode=True,
-                ):
-                    with torch.no_grad():
-                        gen_ids = model.generate(
-                            **enc,
-                            max_new_tokens=args.max_new_tokens,
-                            do_sample=False,
-                            use_cache=True,
-                            pad_token_id=tokenizer.pad_token_id,
-                        )
+            with torch.no_grad():
+                gen_ids = model.generate(
+                    **enc,
+                    max_new_tokens=args.max_new_tokens,
+                    do_sample=False,
+                    use_cache=True,
+                    pad_token_id=tokenizer.pad_token_id,
+                )
             elapsed = time.perf_counter() - t0
-            new_tokens = gen_ids[0, prompt_len:]
-            response = tokenizer.decode(new_tokens, skip_special_tokens=True)
+            per_item_elapsed = elapsed / max(len(batch), 1)
 
-            if args.benchmark == "aime_2026":
-                pred, correct = grade_aime(response, item["gold"])
-            else:
-                pred, correct = grade_gpqa(response, item["gold"])
+            eos_id = tokenizer.eos_token_id
+            pad_id = tokenizer.pad_token_id
+            for i, item in enumerate(batch):
+                new_tokens = gen_ids[i, padded_prompt_len:]
+                if eos_id is not None and pad_id == eos_id:
+                    eos_pos = (new_tokens == eos_id).nonzero(as_tuple=False)
+                    n_gen = int(eos_pos[0].item()) + 1 if eos_pos.numel() > 0 else int(new_tokens.numel())
+                elif pad_id is not None:
+                    n_gen = int((new_tokens != pad_id).sum().item())
+                else:
+                    n_gen = int(new_tokens.numel())
 
-            rec = {
-                "id": item["id"],
-                "benchmark": args.benchmark,
-                "gold": item["gold"],
-                "prediction": pred,
-                "correct": bool(correct),
-                "prompt_tokens": prompt_len,
-                "generated_tokens": int(new_tokens.numel()),
-                "elapsed_seconds": round(elapsed, 3),
-                "tok_per_sec": round(int(new_tokens.numel()) / max(elapsed, 1e-6), 2),
-                "response": response,
-            }
-            fout.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                response = tokenizer.decode(new_tokens, skip_special_tokens=True)
+
+                if args.benchmark == "aime_2026":
+                    pred, correct = grade_aime(response, item["gold"])
+                else:
+                    pred, correct = grade_gpqa(response, item["gold"])
+
+                rec = {
+                    "id": item["id"],
+                    "benchmark": args.benchmark,
+                    "gold": item["gold"],
+                    "prediction": pred,
+                    "correct": bool(correct),
+                    "prompt_tokens": int(actual_prompt_lens[i]),
+                    "generated_tokens": n_gen,
+                    "elapsed_seconds": round(per_item_elapsed, 3),
+                    "tok_per_sec": round(n_gen / max(per_item_elapsed, 1e-6), 2),
+                    "response": response,
+                }
+                fout.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                completed[item["id"]] = rec
             fout.flush()
-            completed[item["id"]] = rec
 
     # Aggregate results
     recs = [completed[it["id"]] for it in sharded_items if it["id"] in completed]

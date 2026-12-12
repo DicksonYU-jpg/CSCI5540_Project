@@ -136,6 +136,7 @@ class LinearAttentionAdapter:
         quantizers: Optional[Dict[int, BaseStateQuantizer]] = None,
         window_size: int = 16,
         collect_metrics: bool = False,
+        sensitivity_weights: Optional[Dict[int, torch.Tensor]] = None,
         collector: Optional[CalibrationStatsCollector] = None,
         snapshot_steps: Optional[Sequence[int]] = None,
         snapshot_layers: Optional[Sequence[int]] = None,
@@ -151,6 +152,7 @@ class LinearAttentionAdapter:
         self.quantizers = quantizers or {}
         self.window_size = int(window_size)
         self.collect_metrics = bool(collect_metrics)
+        self.sensitivity_weights = sensitivity_weights or {}
         self.collector = collector
         self.snapshot_steps = list(snapshot_steps) if snapshot_steps else []
         self.snapshot_layers = set(int(i) for i in snapshot_layers) if snapshot_layers is not None else None
@@ -178,6 +180,9 @@ class LinearAttentionAdapter:
         dst = self.metrics[layer_idx]
         dst.state_mse_sum += m.state_mse_sum
         dst.state_ref_energy_sum += m.state_ref_energy_sum
+        dst.weighted_state_mse_sum += m.weighted_state_mse_sum
+        dst.weighted_state_ref_sum += m.weighted_state_ref_sum
+        dst.weighted_state_count += m.weighted_state_count
         dst.state_count += m.state_count
         dst.output_mse_sum += m.output_mse_sum
         dst.output_ref_energy_sum += m.output_ref_energy_sum
@@ -193,6 +198,9 @@ class LinearAttentionAdapter:
         for m in self.metrics.values():
             total.state_mse_sum += m.state_mse_sum
             total.state_ref_energy_sum += m.state_ref_energy_sum
+            total.weighted_state_mse_sum += m.weighted_state_mse_sum
+            total.weighted_state_ref_sum += m.weighted_state_ref_sum
+            total.weighted_state_count += m.weighted_state_count
             total.state_count += m.state_count
             total.output_mse_sum += m.output_mse_sum
             total.output_ref_energy_sum += m.output_ref_energy_sum
@@ -261,6 +269,7 @@ class LinearAttentionAdapter:
             use_qk_l2norm=use_qk_l2norm,
             scale_q=True,
             collect_metrics=self.collect_metrics,
+            sensitivity_weights=self.sensitivity_weights.get(idx),
             snapshot_steps=want_snaps,
             on_boundary_state=_on_boundary if self.collector is not None else None,
         )
@@ -371,6 +380,8 @@ class LinearAttentionAdapter:
             cache = cache_params if cache_params is not None else past_key_value
             use_cache = cache is not None
             batch_size, q_len, _ = hidden_states.shape
+            if attention_mask is not None and attention_mask.ndim == 2 and q_len > 1:
+                hidden_states = hidden_states * attention_mask[:, -q_len:].unsqueeze(-1).to(hidden_states.dtype)
 
             conv_state_q = conv_state_k = conv_state_v = None
             recurrent_state = None

@@ -366,6 +366,7 @@ class CalibrationStatsCollector:
             M = st["M"]
 
             bcd = solve_bch_alt_bcd(E, Q, gamma, M, w_min=w_min, w_max=w_max)
+            bcd_no_temp = solve_bch_alt_bcd(E, Q, torch.ones_like(gamma), M, w_min=w_min, w_max=w_max)
             wk_1d, wv_1d = solve_bch_v2_closed_form(E, Q, gamma, M, w_min=w_min, w_max=w_max)
             sk, sv = make_random_signs(layer_idx, st["num_heads"], st["dk"], st["dv"], seed=seed)
 
@@ -385,6 +386,8 @@ class CalibrationStatsCollector:
                 "dv": st["dv"],
                 "wk": bcd.wk,
                 "wv": bcd.wv,
+                "wk_no_temporal": bcd_no_temp.wk,
+                "wv_no_temporal": bcd_no_temp.wv,
                 "wk_1d": wk_1d,
                 "wv_1d": wv_1d,
                 "sk": sk,
@@ -427,19 +430,42 @@ def build_layer_transforms_from_artifact(
     artifact: Dict[str, Any],
     device: torch.device | str = "cpu",
     use_1d: bool = False,
+    mode: str = "bch_alt",
 ) -> Dict[int, BilateralHadamardTransform]:
     """Reconstruct per-layer BilateralHadamardTransform objects from a saved calibration artifact."""
+    eff_mode = "bch_v2" if use_1d else mode.lower()
     transforms: Dict[int, BilateralHadamardTransform] = {}
     for k, entry in artifact["layers"].items():
         idx = int(k)
-        wk = entry["wk_1d"] if use_1d else entry["wk"]
-        wv = entry["wv_1d"] if use_1d else entry["wv"]
+        if eff_mode in ("bch_alt", "bch", "ours"):
+            wk = entry["wk"]
+            wv = entry["wv"]
+            rotate_k, rotate_v = True, True
+        elif eff_mode in ("bch_v2", "bch1d"):
+            wk = entry["wk_1d"]
+            wv = entry["wv_1d"]
+            rotate_k, rotate_v = True, False
+        elif eff_mode == "hadamard_only":
+            wk = torch.ones_like(entry["wk"])
+            wv = torch.ones_like(entry["wv"])
+            rotate_k, rotate_v = True, True
+        elif eff_mode == "bch_no_temporal":
+            if "wk_no_temporal" in entry and "wv_no_temporal" in entry:
+                wk = entry["wk_no_temporal"]
+                wv = entry["wv_no_temporal"]
+            else:
+                bcd_nt = solve_bch_alt_bcd(entry["E"], entry["Q"], torch.ones_like(entry["Q"]), entry["M"])
+                wk, wv = bcd_nt.wk, bcd_nt.wv
+            rotate_k, rotate_v = True, True
+        else:
+            raise ValueError(f"Unknown transform mode: {mode!r}")
+
         transforms[idx] = BilateralHadamardTransform(
             wk=wk.to(device=device, dtype=torch.float32),
             wv=wv.to(device=device, dtype=torch.float32),
             sk=entry["sk"].to(device=device, dtype=torch.float32),
             sv=entry["sv"].to(device=device, dtype=torch.float32),
-            rotate_k=True,
-            rotate_v=not use_1d,
+            rotate_k=rotate_k,
+            rotate_v=rotate_v,
         )
     return transforms

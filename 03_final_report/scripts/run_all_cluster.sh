@@ -43,7 +43,7 @@ run_model_suite() {
     --model "$MODEL_ID" --model-label "$LABEL" \
     --calibration "$CALIB" --output-dir "$OUT_DIR/exp3a" \
     --dataset "Salesforce/wikitext" --split test \
-    --num-chunks 100 --seq-len 2048 --window-size 16 --group-size 32 --include-bch-v2
+    --num-chunks 100 --seq-len 2048 --window-size 16 --group-size 32 --include-ablations
 
   # 3B. Exp 3B: AIME 2026 & GPQA-Diamond across FP16, DAMP, LeapQuant, BCH-Alt (INT8/INT4/NF4)
   for BENCH in aime_2026 gpqa_diamond; do
@@ -54,7 +54,7 @@ run_model_suite() {
         --model "$MODEL_ID" --model-label "$LABEL" \
         --calibration "$CALIB" --benchmark "$BENCH" \
         --method "$METHOD" --precision "$PREC" \
-        --output-dir "$OUT_DIR/exp3b" --window-size 16 --group-size 32
+        --output-dir "$OUT_DIR/exp3b" --window-size 16 --group-size 32 --batch-size 8
     done
   done
 }

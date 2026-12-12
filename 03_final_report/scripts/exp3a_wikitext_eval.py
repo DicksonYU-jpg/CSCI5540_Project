@@ -68,9 +68,27 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--group-size", type=int, default=32)
     p.add_argument("--damp-fp16-ratio", type=float, default=0.20)
     p.add_argument("--include-bch-v2", action="store_true", help="Also run 1D BCH-v2 INT4 ablation")
+    p.add_argument(
+        "--include-ablations",
+        action="store_true",
+        help="Also run Hadamard-Only, BCH-NoTemporal, and BCH-v2 1D INT4 ablations",
+    )
     p.add_argument("--only-int4", action="store_true", help="Evaluate FP16 + INT4/NF4 methods only (faster)")
     p.add_argument("--dtype", default="bf16", choices=["bf16", "fp16", "fp32"])
     return p.parse_args()
+
+
+def _build_sensitivity_weights(artifact: Optional[Dict[str, Any]]) -> Dict[int, torch.Tensor]:
+    if not artifact or "layers" not in artifact:
+        return {}
+    weights: Dict[int, torch.Tensor] = {}
+    for k, entry in artifact["layers"].items():
+        if "Q" in entry and "gamma" in entry and "M" in entry:
+            q = entry["Q"].float()
+            gamma = entry["gamma"].float()
+            m = entry["M"].float()
+            weights[int(k)] = (q * gamma).unsqueeze(-1) * m.unsqueeze(-2)
+    return weights
 
 
 def _make_layer_quantizers(
@@ -82,20 +100,21 @@ def _make_layer_quantizers(
     device: torch.device,
     damp_fp16_ratio: float,
 ) -> Dict[int, BaseStateQuantizer]:
-    transforms_2d = build_layer_transforms_from_artifact(artifact, device=device, use_1d=False) if artifact else {}
-    transforms_1d = build_layer_transforms_from_artifact(artifact, device=device, use_1d=True) if artifact else {}
+    transforms: Dict[int, BilateralHadamardTransform] = {}
+    if artifact and method in ("bch_alt", "bch", "ours", "bch_v2", "hadamard_only", "bch_no_temporal"):
+        transforms = build_layer_transforms_from_artifact(artifact, device=device, mode=method)
 
     out: Dict[int, BaseStateQuantizer] = {}
     for info in adapter_layers:
         idx = info.layer_idx
         t = None
         damp_idx = None
-        if method in ("bch_alt", "bch", "ours"):
-            t = transforms_2d.get(idx) or BilateralHadamardTransform.identity(
+        if method in ("bch_alt", "bch", "ours", "hadamard_only", "bch_no_temporal"):
+            t = transforms.get(idx) or BilateralHadamardTransform.identity(
                 info.num_heads, info.dk, info.dv, layer_idx=idx, device=device
             )
         elif method == "bch_v2":
-            t = transforms_1d.get(idx) or BilateralHadamardTransform.identity(
+            t = transforms.get(idx) or BilateralHadamardTransform.identity(
                 info.num_heads, info.dk, info.dv, layer_idx=idx, rotate_v=False, device=device
             )
         elif method == "damp" and artifact is not None and str(idx) in artifact["layers"]:
@@ -135,12 +154,14 @@ def evaluate_method(
     total_nll = 0.0
     total_tokens = 0
     is_full = method == "full_precision"
+    sensitivity_weights = _build_sensitivity_weights(artifact)
 
     with LinearAttentionAdapter(
         model,
         quantizers=quantizers,
         window_size=window_size,
         collect_metrics=True,
+        sensitivity_weights=sensitivity_weights,
     ) as adapter:
         for chunk in tqdm(chunks, desc=f"Eval {label}", leave=False):
             input_ids = chunk.unsqueeze(0).to(device)
@@ -162,6 +183,8 @@ def evaluate_method(
         "effective_bits": 16.0 if is_full else agg.get("effective_bits", 0.0),
         "state_mse": agg.get("state_mse", 0.0),
         "state_rel_mse": agg.get("state_rel_mse", 0.0),
+        "weighted_state_mse": agg.get("weighted_state_mse", 0.0),
+        "weighted_state_rel_mse": agg.get("weighted_state_rel_mse", 0.0),
         "output_mse": agg.get("output_mse", 0.0),
         "output_rel_mse": agg.get("output_rel_mse", 0.0),
         "output_cosine": agg.get("output_cosine", 1.0),
@@ -191,7 +214,15 @@ def main() -> int:
     matrix = list(DEFAULT_MATRIX)
     if args.only_int4:
         matrix = [m for m in matrix if m[2] in ("fp16", "int4", "nf4")]
-    if args.include_bch_v2:
+    if args.include_ablations:
+        matrix.extend(
+            [
+                ("Hadamard-Only (INT4)", "hadamard_only", "int4"),
+                ("BCH-NoTemporal (INT4)", "bch_no_temporal", "int4"),
+                ("BCH-v2 1D (INT4)", "bch_v2", "int4"),
+            ]
+        )
+    elif args.include_bch_v2:
         matrix.append(("BCH-v2 1D (INT4)", "bch_v2", "int4"))
 
     rows: List[Dict[str, Any]] = []
@@ -224,6 +255,7 @@ def main() -> int:
             ("label", "Method", ""),
             ("effective_bits", "Eff. Bits", ".2f"),
             ("state_mse", "State MSE", ".2e"),
+            ("weighted_state_mse", "W-State MSE", ".2e"),
             ("output_mse", "Attn Out MSE", ".2e"),
             ("output_cosine", "Out CosSim", ".4f"),
             ("perplexity", "WikiText PPL", ".3f"),

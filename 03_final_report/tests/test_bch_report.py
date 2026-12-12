@@ -30,6 +30,9 @@ from bch_report.quantizers import (
     FullPrecisionQuantizer,
     LeapQuantQuantizer,
     NaiveAbsMaxQuantizer,
+    build_quantizer,
+    group_dequantize_tensor,
+    group_quantize_tensor,
     pack_int4,
     pack_uint4,
     unpack_int4,
@@ -37,12 +40,13 @@ from bch_report.quantizers import (
 )
 from bch_report.calibration import (
     CalibrationStatsCollector,
+    build_layer_transforms_from_artifact,
     compute_temporal_gamma,
     gp_log_objective,
     solve_bch_alt_bcd,
     solve_bch_v2_closed_form,
 )
-from bch_report.windowed_state import WindowedDecodeState, run_windowed_sequence
+from bch_report.windowed_state import WindowedDecodeState, dense_delta_step, l2norm, run_windowed_sequence
 from bch_report.datasets import grade_aime, grade_gpqa
 
 
@@ -227,6 +231,68 @@ def test_calibration_collector_end_to_end():
     assert layer0["solver"]["converged"]
     assert layer0["damp_rank_int4"].shape == (h, dk)
     assert layer0["wk"].shape == (h, dk) and layer0["wv"].shape == (h, dv)
+    assert layer0["wk_no_temporal"].shape == (h, dk) and layer0["wv_no_temporal"].shape == (h, dv)
+
+    t_had = build_layer_transforms_from_artifact(artifact, mode="hadamard_only")[0]
+    assert torch.allclose(t_had.wk, torch.ones(h, dk))
+    assert torch.allclose(t_had.wv, torch.ones(h, dv))
+    assert t_had.rotate_k and t_had.rotate_v
+
+    t_nt = build_layer_transforms_from_artifact(artifact, mode="bch_no_temporal")[0]
+    assert torch.allclose(t_nt.wk, layer0["wk_no_temporal"])
+    assert torch.allclose(t_nt.wv, layer0["wv_no_temporal"])
+    assert t_nt.rotate_k and t_nt.rotate_v
+
+    sample = torch.randn(2, h, dk, dv)
+    q_had = build_quantizer("hadamard_only", "int4", transform=t_had)
+    q_nt = build_quantizer("bch_no_temporal", "int4", transform=t_nt)
+    assert q_had.quantize_dequantize(sample).shape == sample.shape
+    assert q_nt.quantize_dequantize(sample).shape == sample.shape
+
+
+@pytest.mark.parametrize("arch", ["gdn", "kda"])
+def test_wy_chunked_exact_equivalence_to_dense_step(arch: str):
+    """Verify chunked WY run_windowed_sequence matches step-by-step dense_delta_step."""
+    torch.manual_seed(321)
+    b, t_len, h, dk, dv = 2, 53, 4, 32, 32
+    q = torch.randn(b, t_len, h, dk)
+    k = torch.randn(b, t_len, h, dk)
+    v = torch.randn(b, t_len, h, dv)
+    g = -torch.rand(b, t_len, h) * 0.2 if arch == "gdn" else -torch.rand(b, t_len, h, dk) * 0.2
+    beta = torch.sigmoid(torch.randn(b, t_len, h))
+    init_state = torch.randn(b, h, dk, dv) * 0.1
+
+    out_wy, s_wy, _, _ = run_windowed_sequence(
+        q, k, v, g, beta, initial_state=init_state, window_size=16
+    )
+
+    qf = l2norm(q.float(), dim=-1, eps=1e-6) * (dk ** -0.5)
+    kf = l2norm(k.float(), dim=-1, eps=1e-6)
+    s_ref = init_state.float().clone()
+    outs_ref = []
+    for step in range(t_len):
+        o_t, s_ref = dense_delta_step(s_ref, qf[:, step], kf[:, step], v[:, step].float(), g[:, step].float(), beta[:, step].float())
+        outs_ref.append(o_t)
+    out_ref = torch.stack(outs_ref, dim=1)
+
+    assert torch.allclose(out_wy, out_ref, atol=1e-4), f"Max out diff: {(out_wy - out_ref).abs().max().item()}"
+    assert torch.allclose(s_wy, s_ref, atol=1e-4), f"Max state diff: {(s_wy - s_ref).abs().max().item()}"
+
+
+def test_nf4_optimal_clipping_beats_maxabs():
+    """Verify NF4 optimal clip ratio search strictly beats naive maxabs on Gaussian tensors."""
+    torch.manual_seed(2026)
+    x = torch.randn(8, 8, 128, 128)
+    c_opt, s_opt = group_quantize_tensor(x, "nf4", group_size=32, nf4_clip_search=True)
+    x_opt = group_dequantize_tensor(c_opt, s_opt, "nf4", group_size=32)
+
+    c_max, s_max = group_quantize_tensor(x, "nf4", group_size=32, nf4_clip_search=False)
+    x_max = group_dequantize_tensor(c_max, s_max, "nf4", group_size=32)
+
+    mse_opt = float((x - x_opt).square().mean().item())
+    mse_max = float((x - x_max).square().mean().item())
+    assert c_opt.shape == c_max.shape and s_opt.shape == s_max.shape
+    assert mse_opt < mse_max, f"Expected clipped NF4 MSE ({mse_opt:.6e}) < maxabs NF4 MSE ({mse_max:.6e})"
 
 
 def test_benchmark_graders():
