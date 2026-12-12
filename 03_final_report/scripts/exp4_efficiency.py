@@ -80,6 +80,10 @@ def benchmark_single(
     damp_idx = None
     if method == "bch_alt":
         transform = BilateralHadamardTransform.identity(num_heads, dk, dv, layer_idx=0, device=device)
+    elif method == "bch_v3":
+        base_t = BilateralHadamardTransform.identity(num_heads, dk, dv, layer_idx=0, device=device)
+        uv_eye = torch.eye(dv, dtype=torch.float32, device=device).unsqueeze(0).expand(num_heads, dv, dv).contiguous()
+        transform = BilateralHadamardTransform(base_t.wk, base_t.wv, base_t.sk, base_t.sv, uv=uv_eye)
     elif method == "bch_v2":
         transform = BilateralHadamardTransform.identity(num_heads, dk, dv, layer_idx=0, rotate_v=False, device=device)
     elif method == "damp":
@@ -166,6 +170,8 @@ def main() -> int:
         ("LeapQuant (INT4)", "leapquant", "int4"),
         ("BCH-Alt / Ours (INT4)", "bch_alt", "int4"),
         ("BCH-Alt / Ours (NF4)", "bch_alt", "nf4"),
+        ("BCH-v3 (INT4)", "bch_v3", "int4"),
+        ("BCH-v3 (NF4)", "bch_v3", "nf4"),
         ("BCH-v2 1D (INT4)", "bch_v2", "int4"),
     ]
 

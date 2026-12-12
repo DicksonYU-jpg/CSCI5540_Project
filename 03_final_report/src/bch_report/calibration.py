@@ -276,22 +276,51 @@ class CalibrationStatsCollector:
       - M_j     = ||W_O[:, j] * norm_j||_2^2    (shape [H, dv], static from model weights)
     """
 
-    def __init__(self, group_size: int = 32, sample_stride: int = 16) -> None:
+    def __init__(
+        self,
+        group_size: int = 32,
+        sample_stride: int = 16,
+        v3_energy_p: float = 3.0,
+        v3_fisher_alpha: float = 0.5,
+    ) -> None:
         self.group_size = int(group_size)
         self.sample_stride = int(sample_stride)
+        self.v3_energy_p = float(v3_energy_p)
+        self.v3_fisher_alpha = float(v3_fisher_alpha)
         self._layers: Dict[int, Dict[str, Any]] = {}
 
-    def register_layer(self, layer_idx: int, num_heads: int, dk: int, dv: int, M_j: torch.Tensor) -> None:
+    def register_layer(
+        self,
+        layer_idx: int,
+        num_heads: int,
+        dk: int,
+        dv: int,
+        M_j: torch.Tensor,
+        uv: Optional[torch.Tensor] = None,
+        eigvals: Optional[torch.Tensor] = None,
+    ) -> None:
+        uv_cpu = (
+            uv.detach().cpu().double().clone()
+            if uv is not None
+            else torch.eye(dv, dtype=torch.float64).unsqueeze(0).expand(num_heads, dv, dv).clone()
+        )
+        eig_cpu = eigvals.detach().cpu().double().clone() if eigvals is not None else M_j.detach().cpu().double().clone()
         self._layers[int(layer_idx)] = {
             "num_heads": int(num_heads),
             "dk": int(dk),
             "dv": int(dv),
             "M": M_j.detach().cpu().double().clone(),
+            "uv": uv_cpu,
+            "eigvals": eig_cpu,
             "E_sum": torch.zeros((num_heads, dk, dv), dtype=torch.float64),
+            "E_v3_lp_sum": torch.zeros((num_heads, dk, dv), dtype=torch.float64),
             "E_count": 0,
             "Q_sum": torch.zeros((num_heads, dk), dtype=torch.float64),
             "rho_sum": torch.zeros((num_heads, dk), dtype=torch.float64),
             "token_count": 0,
+            "F_v_sum": torch.zeros((num_heads, dv), dtype=torch.float64),
+            "Q_fisher_sum": torch.zeros((num_heads, dk), dtype=torch.float64),
+            "fisher_token_count": 0,
             "damp_err_int4_sum": torch.zeros((num_heads, dk), dtype=torch.float64),
             "damp_err_int8_sum": torch.zeros((num_heads, dk), dtype=torch.float64),
         }
@@ -336,6 +365,11 @@ class CalibrationStatsCollector:
         bsz = int(sf.shape[0])
         st["E_sum"] += sf.square().sum(dim=0).cpu().double()
 
+        # BCH-v3: project state into U_v eigenbasis and accumulate L_p kurtosis-aware energy
+        uv = st["uv"].to(device=sf.device, dtype=torch.float32)
+        s_rot = sf @ uv
+        st["E_v3_lp_sum"] += s_rot.abs().pow(self.v3_energy_p).sum(dim=0).cpu().double()
+
         # Accumulate per-key-channel naive INT4 & INT8 quantization error energy for DAMP
         for prec, key in (("int4", "damp_err_int4_sum"), ("int8", "damp_err_int8_sum")):
             codes, scales = group_quantize_tensor(sf, prec, self.group_size)
@@ -344,6 +378,26 @@ class CalibrationStatsCollector:
             st[key] += row_err.sum(dim=0).cpu().double()
 
         st["E_count"] += bsz
+
+    @torch.no_grad()
+    def record_fisher(self, layer_idx: int, q: torch.Tensor, grad_o: torch.Tensor) -> None:
+        """Accumulate end-to-end LM Fisher gradient sensitivity for BCH-v3.
+
+        Args:
+            q:      Normalized scaled query [B, T, H, dk]
+            grad_o: Gradient dL_LM / d(o)   [B, T, H, dv]
+        """
+        st = self._layers[int(layer_idx)]
+        gf = grad_o.detach().float()
+        qf = q.detach().float()
+        uv = st["uv"].to(device=gf.device, dtype=torch.float32)
+        # Value Fisher energy in U_v eigenbasis: E[(grad_o @ U_v)_j^2]
+        g_rot = torch.einsum("bthd,hdk->bthk", gf, uv)
+        st["F_v_sum"] += g_rot.square().sum(dim=(0, 1)).cpu().double()
+        # Exact Key Fisher energy via chain rule: E[q_{t,u}^2 * ||grad_o_t||_2^2]
+        tok_w = gf.square().sum(dim=-1, keepdim=True)  # [B, T, H, 1]
+        st["Q_fisher_sum"] += (qf.square() * tok_w).sum(dim=(0, 1)).cpu().double()
+        st["fisher_token_count"] += int(gf.shape[0] * gf.shape[1])
 
     def finalize(
         self,
@@ -370,6 +424,23 @@ class CalibrationStatsCollector:
             wk_1d, wv_1d = solve_bch_v2_closed_form(E, Q, gamma, M, w_min=w_min, w_max=w_max)
             sk, sv = make_random_signs(layer_idx, st["num_heads"], st["dk"], st["dv"], seed=seed)
 
+            # BCH-v3: L_p kurtosis-aware energy in U_v eigenbasis + Fisher-blended sensitivity
+            E_v3 = (st["E_v3_lp_sum"] / e_cnt).clamp_min(1e-24).pow(2.0 / self.v3_energy_p)
+            M_v3 = st["eigvals"].clamp_min(1e-12)
+            Q_v3 = Q.clamp_min(1e-12)
+            alpha_f = float(max(0.0, min(1.0, self.v3_fisher_alpha)))
+            if st["fisher_token_count"] > 0 and alpha_f > 0.0:
+                f_cnt = max(st["fisher_token_count"], 1)
+                F_v = (st["F_v_sum"] / f_cnt).clamp_min(1e-24)
+                Q_f = (st["Q_fisher_sum"] / f_cnt).clamp_min(1e-24)
+                # Normalize per-head means before geometric blend so scale is preserved
+                F_v_norm = F_v * (M_v3.mean(dim=-1, keepdim=True) / F_v.mean(dim=-1, keepdim=True).clamp_min(1e-24))
+                Q_f_norm = Q_f * (Q_v3.mean(dim=-1, keepdim=True) / Q_f.mean(dim=-1, keepdim=True).clamp_min(1e-24))
+                M_v3 = M_v3.pow(1.0 - alpha_f) * F_v_norm.pow(alpha_f)
+                Q_v3 = Q_v3.pow(1.0 - alpha_f) * Q_f_norm.pow(alpha_f)
+            bcd_v3 = solve_bch_alt_bcd(E_v3, Q_v3, gamma, M_v3, w_min=w_min, w_max=w_max)
+            pred_ratio_v3 = (bcd_v3.final_obj - bcd_v3.initial_obj).exp()
+
             # DAMP risk ranking: R_u = gamma_u * E[||Delta S_u||^2]
             risk_int4 = (gamma * (st["damp_err_int4_sum"] / e_cnt)).float()
             risk_int8 = (gamma * (st["damp_err_int8_sum"] / e_cnt)).float()
@@ -390,13 +461,28 @@ class CalibrationStatsCollector:
                 "wv_no_temporal": bcd_no_temp.wv,
                 "wk_1d": wk_1d,
                 "wv_1d": wv_1d,
+                "wk_v3": bcd_v3.wk,
+                "wv_v3": bcd_v3.wv,
+                "uv_v3": st["uv"].float(),
                 "sk": sk,
                 "sv": sv,
                 "E": E.float(),
+                "E_v3": E_v3.float(),
                 "Q": Q.float(),
+                "Q_v3": Q_v3.float(),
                 "rho": rho.float(),
                 "gamma": gamma.float(),
                 "M": M.float(),
+                "M_v3": M_v3.float(),
+                "v3_solver": {
+                    "iterations": bcd_v3.iterations,
+                    "kkt_residual": bcd_v3.kkt_residual,
+                    "converged": bcd_v3.converged,
+                    "mean_predicted_mse_ratio": float(pred_ratio_v3.mean().item()),
+                    "used_fisher": bool(st["fisher_token_count"] > 0 and alpha_f > 0.0),
+                    "energy_p": self.v3_energy_p,
+                    "fisher_alpha": alpha_f,
+                },
                 "damp_risk_int4": risk_int4,
                 "damp_risk_int8": risk_int8,
                 "damp_rank_int4": damp_rank_int4,
@@ -437,6 +523,7 @@ def build_layer_transforms_from_artifact(
     transforms: Dict[int, BilateralHadamardTransform] = {}
     for k, entry in artifact["layers"].items():
         idx = int(k)
+        uv = None
         if eff_mode in ("bch_alt", "bch", "ours"):
             wk = entry["wk"]
             wv = entry["wv"]
@@ -457,6 +544,12 @@ def build_layer_transforms_from_artifact(
                 bcd_nt = solve_bch_alt_bcd(entry["E"], entry["Q"], torch.ones_like(entry["Q"]), entry["M"])
                 wk, wv = bcd_nt.wk, bcd_nt.wv
             rotate_k, rotate_v = True, True
+            uv = None
+        elif eff_mode == "bch_v3":
+            wk = entry["wk_v3"]
+            wv = entry["wv_v3"]
+            uv = entry.get("uv_v3")
+            rotate_k, rotate_v = True, True
         else:
             raise ValueError(f"Unknown transform mode: {mode!r}")
 
@@ -467,5 +560,6 @@ def build_layer_transforms_from_artifact(
             sv=entry["sv"].to(device=device, dtype=torch.float32),
             rotate_k=rotate_k,
             rotate_v=rotate_v,
+            uv=uv.to(device=device, dtype=torch.float32) if uv is not None else None,
         )
     return transforms

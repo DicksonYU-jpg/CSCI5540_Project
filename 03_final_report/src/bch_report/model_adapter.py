@@ -39,6 +39,35 @@ class LinearLayerInfo:
     dk: int
     dv: int
     M_j: torch.Tensor  # [H, dv] downstream projection energy ||W_O[:, j] * norm_j||_2^2
+    uv: Optional[torch.Tensor] = None  # [H, dv, dv] orthonormal eigenvectors of G_O = W_O^T W_O (BCH-v3)
+    eigvals: Optional[torch.Tensor] = None  # [H, dv] eigenvalues of G_O (BCH-v3)
+
+
+def compute_downstream_gram(
+    out_proj: nn.Linear,
+    norm_module: Optional[nn.Module],
+    num_heads: int,
+    dv: int,
+) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Compute diagonal M_j AND full per-head downstream Gram eigendecomposition (U_v, eigvals).
+
+    G_O[h] = (W_O_h diag(norm_h))^T (W_O_h diag(norm_h)) = U_v[h] diag(eigvals[h]) U_v[h]^T
+    """
+    w = out_proj.weight.detach().float()  # [hidden_size, num_heads * dv]
+    w_h = w.reshape(w.shape[0], num_heads, dv)  # [D_model, H, dv]
+    if norm_module is not None and hasattr(norm_module, "weight") and norm_module.weight is not None:
+        nw = norm_module.weight.detach().float()
+        if nw.numel() == dv:
+            w_h = w_h * nw.view(1, 1, dv)
+        elif nw.numel() == num_heads * dv:
+            w_h = w_h * nw.reshape(1, num_heads, dv)
+    m_diag = w_h.square().sum(dim=0).cpu().double()  # [H, dv]
+    # Full per-head Gram matrix [H, dv, dv]
+    gram = torch.einsum("nhd,nhe->hde", w_h, w_h).cpu().double()
+    gram = 0.5 * (gram + gram.transpose(-1, -2))
+    eigvals, uv = torch.linalg.eigh(gram)
+    eigvals = eigvals.clamp_min(1e-12)
+    return m_diag, uv, eigvals
 
 
 def compute_downstream_M_j(
@@ -105,15 +134,15 @@ def discover_linear_attention_layers(model: nn.Module) -> List[LinearLayerInfo]:
             num_heads = int(getattr(module, "num_v_heads", getattr(module, "num_k_heads", 16)))
             dk = int(getattr(module, "head_k_dim", 128))
             dv = int(getattr(module, "head_v_dim", 128))
-            M_j = compute_downstream_M_j(module.out_proj, getattr(module, "norm", None), num_heads, dv)
-            layers.append(LinearLayerInfo(layer_idx, "gdn", module, num_heads, dk, dv, M_j))
+            M_j, uv, eigvals = compute_downstream_gram(module.out_proj, getattr(module, "norm", None), num_heads, dv)
+            layers.append(LinearLayerInfo(layer_idx, "gdn", module, num_heads, dk, dv, M_j, uv=uv, eigvals=eigvals))
         elif "KimiDeltaAttention" in cls_name:
             layer_idx = int(getattr(module, "layer_idx", len(layers)))
             num_heads = int(getattr(module, "num_heads", getattr(module, "num_k_heads", 16)))
             dk = int(getattr(module, "head_k_dim", getattr(module, "head_dim", 128)))
             dv = int(getattr(module, "head_dim", dk))
-            M_j = compute_downstream_M_j(module.o_proj, getattr(module, "o_norm", None), num_heads, dv)
-            layers.append(LinearLayerInfo(layer_idx, "kda", module, num_heads, dk, dv, M_j))
+            M_j, uv, eigvals = compute_downstream_gram(module.o_proj, getattr(module, "o_norm", None), num_heads, dv)
+            layers.append(LinearLayerInfo(layer_idx, "kda", module, num_heads, dk, dv, M_j, uv=uv, eigvals=eigvals))
     layers.sort(key=lambda info: info.layer_idx)
     return layers
 
@@ -141,6 +170,7 @@ class LinearAttentionAdapter:
         snapshot_steps: Optional[Sequence[int]] = None,
         snapshot_layers: Optional[Sequence[int]] = None,
         autoregressive_decode: bool = False,
+        fisher_mode: bool = False,
     ) -> None:
         self.model = model
         self.layer_infos = discover_linear_attention_layers(model)
@@ -157,6 +187,7 @@ class LinearAttentionAdapter:
         self.snapshot_steps = list(snapshot_steps) if snapshot_steps else []
         self.snapshot_layers = set(int(i) for i in snapshot_layers) if snapshot_layers is not None else None
         self.autoregressive_decode = bool(autoregressive_decode)
+        self.fisher_mode = bool(fisher_mode)
 
         self._orig_forwards: Dict[int, Any] = {}
         self.metrics: Dict[int, SequenceMetrics] = {}
@@ -165,7 +196,15 @@ class LinearAttentionAdapter:
 
         if self.collector is not None:
             for info in self.layer_infos:
-                self.collector.register_layer(info.layer_idx, info.num_heads, info.dk, info.dv, info.M_j)
+                self.collector.register_layer(
+                    info.layer_idx,
+                    info.num_heads,
+                    info.dk,
+                    info.dv,
+                    info.M_j,
+                    uv=info.uv,
+                    eigvals=info.eigvals,
+                )
 
     def reset_decode_states(self) -> None:
         self.decode_states.clear()
@@ -244,35 +283,62 @@ class LinearAttentionAdapter:
             return out_1.unsqueeze(1).to(dtype=query.dtype), None
 
         # Calibration token-level statistics
+        q_cal = None
         if self.collector is not None:
             q_cal = l2norm(query.float(), dim=-1, eps=1e-6) * (info.dk ** -0.5) if use_qk_l2norm else query.float() * (info.dk ** -0.5)
-            k_cal = l2norm(key.float(), dim=-1, eps=1e-6) if use_qk_l2norm else key.float()
-            self.collector.record_tokens(idx, q_cal, k_cal, g.float().exp(), beta.float())
+            if not self.fisher_mode:
+                k_cal = l2norm(key.float(), dim=-1, eps=1e-6) if use_qk_l2norm else key.float()
+                self.collector.record_tokens(idx, q_cal, k_cal, g.float().exp(), beta.float())
 
         want_snaps = self.snapshot_steps if (self.snapshot_layers is None or idx in self.snapshot_layers) else None
 
         def _on_boundary(_step: int, state_fp32: torch.Tensor) -> None:
-            if self.collector is not None:
+            if self.collector is not None and not self.fisher_mode:
                 self.collector.record_state(idx, state_fp32)
 
         # In autoregressive decode prefill, quantize after prefill to start decode window
         prefill_quantizer = None if (self.autoregressive_decode and seq_len > 1) else quantizer
-        out, final_state, seq_metrics, snaps = run_windowed_sequence(
-            query,
-            key,
-            value,
-            g,
-            beta,
-            initial_state=init_s,
-            quantizer=prefill_quantizer,
-            window_size=self.window_size,
-            use_qk_l2norm=use_qk_l2norm,
-            scale_q=True,
-            collect_metrics=self.collect_metrics,
-            sensitivity_weights=self.sensitivity_weights.get(idx),
-            snapshot_steps=want_snaps,
-            on_boundary_state=_on_boundary if self.collector is not None else None,
-        )
+        if self.fisher_mode and self.collector is not None:
+            with torch.no_grad():
+                out, final_state, seq_metrics, snaps = run_windowed_sequence(
+                    query,
+                    key,
+                    value,
+                    g,
+                    beta,
+                    initial_state=init_s,
+                    quantizer=None,
+                    window_size=self.window_size,
+                    use_qk_l2norm=use_qk_l2norm,
+                    scale_q=True,
+                    collect_metrics=False,
+                )
+            out = out.detach().requires_grad_(True)
+            q_saved = q_cal.detach()
+            collector_ref = self.collector
+            layer_id = idx
+
+            def _grad_hook(grad: torch.Tensor) -> None:
+                collector_ref.record_fisher(layer_id, q_saved, grad)
+
+            out.register_hook(_grad_hook)
+        else:
+            out, final_state, seq_metrics, snaps = run_windowed_sequence(
+                query,
+                key,
+                value,
+                g,
+                beta,
+                initial_state=init_s,
+                quantizer=prefill_quantizer,
+                window_size=self.window_size,
+                use_qk_l2norm=use_qk_l2norm,
+                scale_q=True,
+                collect_metrics=self.collect_metrics,
+                sensitivity_weights=self.sensitivity_weights.get(idx),
+                snapshot_steps=want_snaps,
+                on_boundary_state=_on_boundary if self.collector is not None else None,
+            )
 
         if seq_metrics is not None:
             self._accumulate_metrics(idx, seq_metrics)

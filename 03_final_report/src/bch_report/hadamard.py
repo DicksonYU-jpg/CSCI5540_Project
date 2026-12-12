@@ -123,6 +123,7 @@ class BilateralHadamardTransform:
         sv: torch.Tensor,
         rotate_k: bool = True,
         rotate_v: bool = True,
+        uv: torch.Tensor | None = None,
     ) -> None:
         self.wk = wk.float().contiguous()
         self.wv = wv.float().contiguous()
@@ -138,6 +139,10 @@ class BilateralHadamardTransform:
         self.iv = self.wv.reciprocal().contiguous()
         self.rotate_k = bool(rotate_k)
         self.rotate_v = bool(rotate_v)
+        # Optional orthonormal Value eigenbasis U_v [H, dv, dv] (BCH-v3: aligns with W_O^T W_O)
+        self.uv = uv.float().contiguous() if uv is not None else None
+        self._rv_fwd: torch.Tensor | None = None
+        self._rv_inv: torch.Tensor | None = None
         # Precomputed fused 2D elementwise tensors to minimize full-state HBM passes
         # in both forward() and inverse() while preserving exact transform order.
         self._pre_scale_2d = (self.wk.unsqueeze(-1) * self.wv.unsqueeze(-2)).contiguous()
@@ -145,6 +150,28 @@ class BilateralHadamardTransform:
         mid_k = self.sk if self.rotate_k else torch.ones_like(self.sk)
         mid_v = self.sv if self.rotate_v else torch.ones_like(self.sv)
         self._mid_sign_2d = (mid_k.unsqueeze(-1) * mid_v.unsqueeze(-2)).contiguous()
+
+    def _ensure_v3_mats(self, device: torch.device) -> Tuple[torch.Tensor, torch.Tensor]:
+        """Precompute fused Value-side orthogonal transform matrices for BCH-v3.
+
+        R_v_fwd = U_v @ diag(w_v * s_v) @ H_0   (if rotate_v else U_v @ diag(w_v))
+        R_v_inv = H_0 @ diag(s_v / w_v) @ U_v^T (if rotate_v else diag(1 / w_v) @ U_v^T)
+        Satisfies R_v_fwd @ R_v_inv = I exactly.
+        """
+        assert self.uv is not None
+        if self._rv_fwd is None or self._rv_fwd.device != device:
+            uv = self.uv.to(device=device, dtype=torch.float32)
+            wv = self.wv.to(device=device, dtype=torch.float32)
+            iv = self.iv.to(device=device, dtype=torch.float32)
+            if self.rotate_v:
+                sv = self.sv.to(device=device, dtype=torch.float32)
+                h0 = _get_hadamard_matrix(wv.shape[-1], device, torch.float32)
+                self._rv_fwd = ((uv * (wv * sv).unsqueeze(-2)) @ h0).contiguous()
+                self._rv_inv = ((h0.unsqueeze(0) * (sv * iv).unsqueeze(-2)) @ uv.transpose(-1, -2)).contiguous()
+            else:
+                self._rv_fwd = (uv * wv.unsqueeze(-2)).contiguous()
+                self._rv_inv = (iv.unsqueeze(-1) * uv.transpose(-1, -2)).contiguous()
+        return self._rv_fwd, self._rv_inv
 
     @classmethod
     def identity(
@@ -170,6 +197,7 @@ class BilateralHadamardTransform:
             self.sv.to(device),
             rotate_k=self.rotate_k,
             rotate_v=self.rotate_v,
+            uv=self.uv.to(device) if self.uv is not None else None,
         )
 
     def _align_k(self, ref: torch.Tensor, vec: torch.Tensor) -> torch.Tensor:
@@ -181,8 +209,14 @@ class BilateralHadamardTransform:
         return vec.to(device=ref.device, dtype=ref.dtype).unsqueeze(-2)
 
     def forward(self, s: torch.Tensor) -> torch.Tensor:
-        """Apply H_k W_k S W_v H_v to state tensor S of shape [..., H, dk, dv]."""
+        """Apply H_k W_k (S U_v) W_v H_v to state tensor S of shape [..., H, dk, dv]."""
         sf = s.float()
+        if self.uv is not None:
+            rv_fwd, _ = self._ensure_v3_mats(sf.device)
+            z = sf * self._align_k(sf, self.wk)
+            if self.rotate_k:
+                z = fwht(z, axis=-2) * self._align_k(z, self.sk)
+            return z @ rv_fwd
         if self._pre_scale_2d.device != sf.device:
             self._pre_scale_2d = self._pre_scale_2d.to(device=sf.device)
             self._mid_sign_2d = self._mid_sign_2d.to(device=sf.device)
@@ -197,8 +231,14 @@ class BilateralHadamardTransform:
         return z
 
     def inverse(self, z: torch.Tensor) -> torch.Tensor:
-        """Apply W_k^{-1} H_k^T Z H_v^T W_v^{-1} to rotated tensor Z of shape [..., H, dk, dv]."""
+        """Apply W_k^{-1} H_k^T Z H_v^T W_v^{-1} U_v^T to rotated tensor Z of shape [..., H, dk, dv]."""
         out = z.float()
+        if self.uv is not None:
+            _, rv_inv = self._ensure_v3_mats(out.device)
+            out = out @ rv_inv
+            if self.rotate_k:
+                out = fwht(out * self._align_k(out, self.sk), axis=-2)
+            return out * self._align_k(out, self.ik)
         if self._post_scale_2d.device != out.device:
             self._pre_scale_2d = self._pre_scale_2d.to(device=out.device)
             self._mid_sign_2d = self._mid_sign_2d.to(device=out.device)
@@ -224,6 +264,9 @@ class BilateralHadamardTransform:
         if self.rotate_k:
             qf = fwht(qf, axis=-1) * self.sk.to(device=q.device, dtype=torch.float32)
         out = (qf.unsqueeze(-2) @ z.float()).squeeze(-2)
+        if self.uv is not None:
+            _, rv_inv = self._ensure_v3_mats(out.device)
+            return (out.unsqueeze(-2) @ rv_inv).squeeze(-2)
         if self.rotate_v:
             out = fwht(out, axis=-1) * self.sv.to(device=q.device, dtype=torch.float32)
         return out * self.iv.to(device=q.device, dtype=torch.float32)

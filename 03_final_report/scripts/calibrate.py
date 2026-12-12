@@ -35,6 +35,10 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--group-size", type=int, default=32)
     p.add_argument("--w-min", type=float, default=0.05)
     p.add_argument("--w-max", type=float, default=20.0)
+    p.add_argument("--v3-energy-p", type=float, default=3.0, help="L_p exponent for BCH-v3 kurtosis-aware energy (default 3.0)")
+    p.add_argument("--v3-fisher-alpha", type=float, default=0.5, help="Geometric blend weight for LM Fisher gradients in BCH-v3 (0=off)")
+    p.add_argument("--fisher-chunks", type=int, default=8, help="Number of chunks for lightweight zero-weight-grad Fisher pass (0=skip)")
+    p.add_argument("--fisher-seq-len", type=int, default=512, help="Truncated seq_len per chunk for Fisher backward pass")
     p.add_argument("--dtype", default="bf16", choices=["bf16", "fp16", "fp32"])
     p.add_argument("--seed", type=int, default=5540)
     return p.parse_args()
@@ -59,13 +63,41 @@ def main() -> int:
     )
     print(f"[Calibrate] Loaded {len(chunks)} chunks ({len(chunks) * args.seq_len:,} tokens)")
 
-    collector = CalibrationStatsCollector(group_size=args.group_size, sample_stride=args.window_size)
+    collector = CalibrationStatsCollector(
+        group_size=args.group_size,
+        sample_stride=args.window_size,
+        v3_energy_p=args.v3_energy_p,
+        v3_fisher_alpha=args.v3_fisher_alpha,
+    )
     with LinearAttentionAdapter(model, window_size=args.window_size, collector=collector) as adapter:
         print(f"[Calibrate] Discovered {len(adapter.layer_infos)} {adapter.arch.upper()} linear-attention layers")
         with torch.no_grad():
             for chunk in tqdm(chunks, desc="Calibration forward"):
                 input_ids = chunk.unsqueeze(0).to(device)
                 model(input_ids=input_ids, use_cache=False)
+
+        # Lightweight zero-weight-gradient Fisher backward pass for BCH-v3
+        n_fisher = min(max(args.fisher_chunks, 0), len(chunks))
+        if n_fisher > 0 and args.v3_fisher_alpha > 0.0:
+            print(f"[Calibrate] Running BCH-v3 Fisher sensitivity pass ({n_fisher} chunks x {args.fisher_seq_len} tokens)...")
+            orig_req = [p.requires_grad for p in model.parameters()]
+            for p in model.parameters():
+                p.requires_grad_(False)
+            adapter.fisher_mode = True
+            embed_layer = model.get_input_embeddings()
+            try:
+                for chunk in tqdm(chunks[:n_fisher], desc="BCH-v3 Fisher backward"):
+                    ids = chunk[: args.fisher_seq_len].unsqueeze(0).to(device)
+                    embeds = embed_layer(ids).detach().requires_grad_(True)
+                    out_lm = model(inputs_embeds=embeds, labels=ids, use_cache=False)
+                    out_lm.loss.backward()
+                    del out_lm, embeds, ids
+                    if torch.cuda.is_available():
+                        torch.cuda.empty_cache()
+            finally:
+                adapter.fisher_mode = False
+                for p, req in zip(model.parameters(), orig_req):
+                    p.requires_grad_(req)
 
     print("[Calibrate] Solving closed-form 1/4-power BCD + BCH-v2 + DAMP channel rankings...")
     artifact = collector.finalize(

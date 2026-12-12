@@ -101,7 +101,7 @@ def _make_layer_quantizers(
     damp_fp16_ratio: float,
 ) -> Dict[int, BaseStateQuantizer]:
     transforms: Dict[int, BilateralHadamardTransform] = {}
-    if artifact and method in ("bch_alt", "bch", "ours", "bch_v2", "hadamard_only", "bch_no_temporal"):
+    if artifact and method in ("bch_alt", "bch", "ours", "bch_v2", "bch_v3", "hadamard_only", "bch_no_temporal"):
         transforms = build_layer_transforms_from_artifact(artifact, device=device, mode=method)
 
     out: Dict[int, BaseStateQuantizer] = {}
@@ -109,7 +109,7 @@ def _make_layer_quantizers(
         idx = info.layer_idx
         t = None
         damp_idx = None
-        if method in ("bch_alt", "bch", "ours", "hadamard_only", "bch_no_temporal"):
+        if method in ("bch_alt", "bch", "ours", "bch_v3", "hadamard_only", "bch_no_temporal"):
             t = transforms.get(idx) or BilateralHadamardTransform.identity(
                 info.num_heads, info.dk, info.dv, layer_idx=idx, device=device
             )
@@ -212,6 +212,14 @@ def main() -> int:
     print(f"[Exp3A] Evaluating {model_label} on {len(chunks)} x {args.seq_len} WikiText-2 chunks (W={args.window_size}, G={args.group_size})")
 
     matrix = list(DEFAULT_MATRIX)
+    first_layer = next(iter(artifact["layers"].values())) if artifact and artifact.get("layers") else {}
+    if "wk_v3" in first_layer:
+        matrix.extend(
+            [
+                ("BCH-v3 (INT4)", "bch_v3", "int4"),
+                ("BCH-v3 (NF4)", "bch_v3", "nf4"),
+            ]
+        )
     if args.only_int4:
         matrix = [m for m in matrix if m[2] in ("fp16", "int4", "nf4")]
     if args.include_ablations:

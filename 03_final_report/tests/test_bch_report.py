@@ -72,6 +72,16 @@ def test_fwht_orthogonality_and_transform_identities():
     exact_out = (q.unsqueeze(-2) @ x_rec).squeeze(-2)
     assert torch.allclose(fast_out, exact_out, rtol=1e-4, atol=5e-4)
 
+    # Test BCH-v3 eigenbasis transform invertibility & fast readout equivalence
+    rand_m = torch.randn(4, 128, 128)
+    uv_orth, _ = torch.linalg.qr(rand_m)
+    tv3 = BilateralHadamardTransform(wk, wv, sk, sv, rotate_k=True, rotate_v=True, uv=uv_orth)
+    zv3 = tv3.forward(x)
+    xv3_rec = tv3.inverse(zv3)
+    assert torch.allclose(xv3_rec, x, atol=3e-4)
+    q_v3 = torch.randn(2, 4, 128)
+    assert torch.allclose(tv3.read(zv3, q_v3), (q_v3.unsqueeze(-2) @ x).squeeze(-2), atol=3e-4)
+
     # Test 1D BCH-v2 transform invertibility & fast readout equivalence
     t1d = BilateralHadamardTransform(wk, torch.ones_like(wv), sk, sv, rotate_k=True, rotate_v=False)
     z1 = t1d.forward(x)
@@ -327,6 +337,18 @@ def test_triton_fused_int4_and_nf4_exact_match():
         exact_y = (q.unsqueeze(-2) @ qstate.dequantize()).squeeze(-2)
         assert torch.allclose(fused_y, exact_y, rtol=1e-3, atol=2e-3), (
             f"Triton {prec} readout mismatch: max_diff={(fused_y - exact_y).abs().max().item()}"
+        )
+
+    # Verify BCH-v3 (eigenbasis U_v + Triton fused INT4/NF4 readout) exact match
+    uv_cuda, _ = torch.linalg.qr(torch.randn(h, dv, dv, device="cuda"))
+    transform_v3 = BilateralHadamardTransform(wk, wv, sk, sv, uv=uv_cuda)
+    for prec in ("int4", "nf4"):
+        q_v3 = build_quantizer("bch_v3", prec, group_size=32, transform=transform_v3)
+        qstate = q_v3.quantize(state)
+        fused_y = qstate.read(q)
+        exact_y = (q.unsqueeze(-2) @ qstate.dequantize()).squeeze(-2)
+        assert torch.allclose(fused_y, exact_y, rtol=1e-2, atol=5e-3), (
+            f"Triton BCH-v3 {prec} readout mismatch: max_diff={(fused_y - exact_y).abs().max().item()}"
         )
 
     # Verify fair apples-to-apples Triton fused INT4 readout on LeapQuant & DAMP too

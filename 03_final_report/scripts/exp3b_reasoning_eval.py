@@ -49,7 +49,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument(
         "--method",
         required=True,
-        choices=["fp16", "naive", "damp", "leapquant", "bch_alt", "bch_v2", "hadamard_only", "bch_no_temporal"],
+        choices=["fp16", "naive", "damp", "leapquant", "bch_alt", "bch_v2", "bch_v3", "hadamard_only", "bch_no_temporal"],
     )
     p.add_argument("--precision", default="int4", choices=["fp16", "bf16", "int8", "int4", "nf4"])
     p.add_argument("--output-dir", required=True)
@@ -120,7 +120,7 @@ def main() -> int:
     if args.method != "fp16":
         transforms = (
             build_layer_transforms_from_artifact(artifact, device=device, mode=args.method)
-            if (artifact and args.method in ("bch_alt", "bch_v2", "hadamard_only", "bch_no_temporal"))
+            if (artifact and args.method in ("bch_alt", "bch_v2", "bch_v3", "hadamard_only", "bch_no_temporal"))
             else {}
         )
         quantizers = {}
@@ -128,7 +128,7 @@ def main() -> int:
             idx = info.layer_idx
             t = None
             damp_idx = None
-            if args.method in ("bch_alt", "hadamard_only", "bch_no_temporal"):
+            if args.method in ("bch_alt", "bch_v3", "hadamard_only", "bch_no_temporal"):
                 t = transforms.get(idx) or BilateralHadamardTransform.identity(info.num_heads, info.dk, info.dv, layer_idx=idx, device=device)
             elif args.method == "bch_v2":
                 t = transforms.get(idx) or BilateralHadamardTransform.identity(info.num_heads, info.dk, info.dv, layer_idx=idx, rotate_v=False, device=device)

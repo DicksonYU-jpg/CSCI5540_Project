@@ -598,6 +598,9 @@ class BCHAltQuantizer(BaseStateQuantizer):
                     out = fused_int4_state_readout(qf, codes, scales, group_size=self.group_size)
                 else:
                     out = fused_nf4_state_readout(qf, codes, scales, group_size=self.group_size)
+                if tr.uv is not None:
+                    _, rv_inv = tr._ensure_v3_mats(out.device)
+                    return (out.unsqueeze(-2) @ rv_inv).squeeze(-2)
                 if tr.rotate_v:
                     out = fwht(out, axis=-1) * tr.sv.to(device=q.device, dtype=torch.float32)
                 return out * tr.iv.to(device=q.device, dtype=torch.float32)
@@ -638,6 +641,12 @@ class BCHv2Quantizer(BCHAltQuantizer):
                 rotate_v=False,
             )
         super().__init__(transform=transform, precision=precision, group_size=group_size)
+
+
+class BCHv3Quantizer(BCHAltQuantizer):
+    """BCH-v3: W_O^T W_O eigenbasis alignment + L_p kurtosis energy + Fisher-weighted BCD."""
+
+    name = "bch_v3"
 
 
 def build_quantizer(
@@ -697,4 +706,8 @@ def build_quantizer(
         if transform is None:
             raise ValueError("BCH-v2 quantizer requires a BilateralHadamardTransform")
         return BCHv2Quantizer(transform=transform, precision=p, group_size=group_size)
+    if m in ("bch_v3", "v3"):
+        if transform is None:
+            raise ValueError("BCH-v3 quantizer requires a BilateralHadamardTransform")
+        return BCHv3Quantizer(transform=transform, precision=p, group_size=group_size)
     raise ValueError(f"Unknown quantization method: {method!r}")
