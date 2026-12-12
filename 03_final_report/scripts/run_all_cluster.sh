@@ -15,6 +15,7 @@
 #   EXP4_BATCH_SWEEP="1 4 16 32 64 128"
 #   EXP3A_NUM_CHUNKS=100      (default: 100 x 2048 tokens)
 #   DISABLE_THINKING=0        (set 1 to disable CoT thinking mode for faster Exp 3B)
+#   RUN_EXP3B_ABLATIONS=0     (set 1 to also run Exp 3B ablations; Exp 3A ALWAYS includes them)
 #   AUTO_PUSH=0               (set 1 to auto git add/commit/push results on completion)
 #   GIT_BRANCH=main           (target branch when AUTO_PUSH=1)
 set -euo pipefail
@@ -35,6 +36,7 @@ EXP4_BATCH_SIZE="${EXP4_BATCH_SIZE:-64}"
 EXP4_BATCH_SWEEP=(${EXP4_BATCH_SWEEP:-1 4 16 32 64 128})
 EXP3A_NUM_CHUNKS="${EXP3A_NUM_CHUNKS:-100}"
 DISABLE_THINKING="${DISABLE_THINKING:-0}"
+RUN_EXP3B_ABLATIONS="${RUN_EXP3B_ABLATIONS:-0}"
 AUTO_PUSH="${AUTO_PUSH:-0}"
 GIT_BRANCH="${GIT_BRANCH:-main}"
 
@@ -47,7 +49,7 @@ echo "================================================================"
 echo " CSCI5540 Final Report — H100 Full Benchmark Suite"
 echo " Models       : Qwen/Qwen3.5-9B (GDN), inclusionAI/Ling-3.0-tiny (KDA)"
 echo " Exp 3A       : 13 methods (incl. all ablations), ${EXP3A_NUM_CHUNKS} x 2048 tokens"
-echo " Exp 3B       : AIME 2026 + GPQA-Diamond, 12 strategies (B=${EXP3B_BATCH_SIZE}, max_tok=${EXP3B_MAX_NEW_TOKENS})"
+echo " Exp 3B       : AIME 2026 + GPQA-Diamond, 8 core strategies (B=${EXP3B_BATCH_SIZE}, max_tok=${EXP3B_MAX_NEW_TOKENS}, ablations=${RUN_EXP3B_ABLATIONS})"
 echo " Exp 4        : 12 methods, Triton Fused (B=${EXP4_BATCH_SIZE}, sweep=${EXP4_BATCH_SWEEP[*]})"
 echo " Output Dir   : $OUT_DIR"
 echo "================================================================"
@@ -149,11 +151,17 @@ run_exp3b_group "Qwen/Qwen3.5-9B" "Qwen3.5-9B" "Stage 3/4 — P1 INT8" "${INT8_P
 run_exp3b_group "inclusionAI/Ling-3.0-tiny" "Ling-3.0-tiny" "Stage 3/4 — P1 INT8" "${INT8_PAIRS[@]}"
 
 # ------------------------------------------------------------------
-# Stage 4: Exp 3B Ablations & Naive Baseline
+# Stage 4 (Optional): Exp 3B Ablations & Naive Baseline
+# Off by default because Exp 3A already covers all ablations cleanly.
+# Enable with: RUN_EXP3B_ABLATIONS=1 bash scripts/run_all_cluster.sh
 # ------------------------------------------------------------------
-ABLATION_PAIRS=("naive:int4" "bch_v2:int4" "hadamard_only:int4" "bch_no_temporal:int4")
-run_exp3b_group "Qwen/Qwen3.5-9B" "Qwen3.5-9B" "Stage 4/4 — Ablations" "${ABLATION_PAIRS[@]}"
-run_exp3b_group "inclusionAI/Ling-3.0-tiny" "Ling-3.0-tiny" "Stage 4/4 — Ablations" "${ABLATION_PAIRS[@]}"
+if [[ "$RUN_EXP3B_ABLATIONS" == "1" ]]; then
+  ABLATION_PAIRS=("naive:int4" "bch_v2:int4" "hadamard_only:int4" "bch_no_temporal:int4")
+  run_exp3b_group "Qwen/Qwen3.5-9B" "Qwen3.5-9B" "Stage 4/4 — Optional Ablations" "${ABLATION_PAIRS[@]}"
+  run_exp3b_group "inclusionAI/Ling-3.0-tiny" "Ling-3.0-tiny" "Stage 4/4 — Optional Ablations" "${ABLATION_PAIRS[@]}"
+else
+  echo " [Stage 4/4] Skipped optional Exp 3B ablations (already covered in Exp 3A). Set RUN_EXP3B_ABLATIONS=1 to enable."
+fi
 
 echo "================================================================"
 echo " Final report cluster suite complete! Outputs in: $OUT_DIR"
