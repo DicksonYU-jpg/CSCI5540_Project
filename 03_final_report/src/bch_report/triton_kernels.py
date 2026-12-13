@@ -95,6 +95,56 @@ if HAS_TRITON:
         return idx, val
 
     @triton.jit
+    def _nvfp4_decode_reg(idx):
+        """Zero-memory-traffic register binary-tree lookup for exact IEEE/NVIDIA FP4 (E2M1) / 6.0."""
+        # Lower 8 levels (idx 0..7): -1, -2/3, -1/2, -1/3, -1/4, -1/6, -1/12, 0
+        l01 = tl.where((idx & 1) == 0, -1.0, -0.6666666666666666)
+        l23 = tl.where((idx & 1) == 0, -0.5, -0.3333333333333333)
+        l03 = tl.where((idx & 2) == 0, l01, l23)
+        l45 = tl.where((idx & 1) == 0, -0.25, -0.16666666666666666)
+        l67 = tl.where((idx & 1) == 0, -0.08333333333333333, 0.0)
+        l47 = tl.where((idx & 2) == 0, l45, l67)
+        lo_half = tl.where((idx & 4) == 0, l03, l47)
+
+        # Upper 8 levels (idx 8..15): 0, 1/12, 1/6, 1/4, 1/3, 1/2, 2/3, 1
+        u01 = tl.where((idx & 1) == 0, 0.0, 0.08333333333333333)
+        u23 = tl.where((idx & 1) == 0, 0.16666666666666666, 0.25)
+        u03 = tl.where((idx & 2) == 0, u01, u23)
+        u45 = tl.where((idx & 1) == 0, 0.3333333333333333, 0.5)
+        u67 = tl.where((idx & 1) == 0, 0.6666666666666666, 1.0)
+        u47 = tl.where((idx & 2) == 0, u45, u67)
+        hi_half = tl.where((idx & 4) == 0, u03, u47)
+
+        return tl.where((idx & 8) == 0, lo_half, hi_half).to(tl.float32)
+
+    @triton.jit
+    def _nvfp4_encode_reg(x):
+        """Zero-memory 4-level register binary search for exact IEEE/NVIDIA FP4 (E2M1) / 6.0."""
+        b3 = x > 0.0
+        m_l2 = tl.where(b3, 0.2916666666666667, -0.2916666666666667)
+        b2 = x > m_l2
+
+        m_l3_lo = tl.where(b2, -0.125, -0.5833333333333334)
+        m_l3_hi = tl.where(b2, 0.5833333333333334, 0.125)
+        m_l3 = tl.where(b3, m_l3_hi, m_l3_lo)
+        b1 = x > m_l3
+
+        m_l4_0 = tl.where(b1, -0.4166666666666667, -0.8333333333333334)
+        m_l4_1 = tl.where(b1, -0.041666666666666664, -0.20833333333333334)
+        m_l4_2 = tl.where(b1, 0.20833333333333334, 0.041666666666666664)
+        m_l4_3 = tl.where(b1, 0.8333333333333334, 0.4166666666666667)
+        m_l4 = tl.where(
+            b3,
+            tl.where(b2, m_l4_3, m_l4_2),
+            tl.where(b2, m_l4_1, m_l4_0),
+        )
+        b0 = x > m_l4
+
+        idx = (b3.to(tl.int32) << 3) | (b2.to(tl.int32) << 2) | (b1.to(tl.int32) << 1) | b0.to(tl.int32)
+        val = _nvfp4_decode_reg(idx)
+        return idx, val
+
+    @triton.jit
     def _fwht_1d_128_reg(x):
         """7-stage normalized Walsh-Hadamard transform on a 128-element register vector.
 
@@ -137,7 +187,7 @@ if HAS_TRITON:
         NUM_GROUPS: tl.constexpr,
         HALF_GROUP: tl.constexpr,
         BLOCK_K: tl.constexpr,
-        PREC_MODE: tl.constexpr,  # 0=int4, 1=nf4, 2=int8
+        PREC_MODE: tl.constexpr,  # 0=int4, 1=nf4, 2=int8/int6, 3=nvfp4
         ROTATE_K: tl.constexpr,
         ROTATE_V: tl.constexpr,
     ):
@@ -195,9 +245,12 @@ if HAS_TRITON:
                     hi_u = ((packed >> 4) & 0x0F).to(tl.int32)
                     lo_f = tl.where(lo_u >= 8, lo_u - 16, lo_u).to(tl.float32)
                     hi_f = tl.where(hi_u >= 8, hi_u - 16, hi_u).to(tl.float32)
-                else:
+                elif PREC_MODE == 1:
                     lo_f = _nf4_decode_reg((packed & 0x0F).to(tl.int32))
                     hi_f = _nf4_decode_reg(((packed >> 4) & 0x0F).to(tl.int32))
+                else:
+                    lo_f = _nvfp4_decode_reg((packed & 0x0F).to(tl.int32))
+                    hi_f = _nvfp4_decode_reg(((packed >> 4) & 0x0F).to(tl.int32))
                 acc_even += tl.sum(q_sc * lo_f, axis=0)
                 acc_odd += tl.sum(q_sc * hi_f, axis=0)
             out_vec = tl.interleave(acc_even, acc_odd)
@@ -304,7 +357,7 @@ if HAS_TRITON:
         NUM_GROUPS: tl.constexpr,
         HALF_GROUP: tl.constexpr,
         BLOCK_K: tl.constexpr,
-        IS_INT8: tl.constexpr,
+        PREC_MODE: tl.constexpr,  # 0=int4, 1=nf4, 2=int8/int6, 3=nvfp4
     ):
         """Single-kernel full LeapQuant readout: (q * smooth) @ res_q + (q @ L) @ R."""
         pid = tl.program_id(0)
@@ -319,7 +372,7 @@ if HAS_TRITON:
         r_mask = r_offs < RANK
         ql_acc = tl.zeros((RANK_PAD,), dtype=tl.float32)
 
-        if IS_INT8:
+        if PREC_MODE == 2:
             col = tl.arange(0, DV)
             grp_col = col // (HALF_GROUP * 2)
             c_base = codes_ptr + pid * (DK * DV)
@@ -349,10 +402,17 @@ if HAS_TRITON:
                 packed = tl.load(c_base + k_offs[:, None] * HALF_DV + col[None, :])
                 sc = tl.load(s_base + k_offs[:, None] * NUM_GROUPS + grp_col[None, :]).to(tl.float32)
                 q_sc = (q_vec * sm)[:, None] * sc
-                lo_u = (packed & 0x0F).to(tl.int32)
-                hi_u = ((packed >> 4) & 0x0F).to(tl.int32)
-                lo_f = tl.where(lo_u >= 8, lo_u - 16, lo_u).to(tl.float32)
-                hi_f = tl.where(hi_u >= 8, hi_u - 16, hi_u).to(tl.float32)
+                if PREC_MODE == 0:
+                    lo_u = (packed & 0x0F).to(tl.int32)
+                    hi_u = ((packed >> 4) & 0x0F).to(tl.int32)
+                    lo_f = tl.where(lo_u >= 8, lo_u - 16, lo_u).to(tl.float32)
+                    hi_f = tl.where(hi_u >= 8, hi_u - 16, hi_u).to(tl.float32)
+                elif PREC_MODE == 1:
+                    lo_f = _nf4_decode_reg((packed & 0x0F).to(tl.int32))
+                    hi_f = _nf4_decode_reg(((packed >> 4) & 0x0F).to(tl.int32))
+                else:
+                    lo_f = _nvfp4_decode_reg((packed & 0x0F).to(tl.int32))
+                    hi_f = _nvfp4_decode_reg(((packed >> 4) & 0x0F).to(tl.int32))
                 acc_even += tl.sum(q_sc * lo_f, axis=0)
                 acc_odd += tl.sum(q_sc * hi_f, axis=0)
                 if RANK > 0:
@@ -422,75 +482,6 @@ if HAS_TRITON:
         tl.store(o_base + out_offs, out_vec)
 
     @triton.jit
-    def _fused_int8_matvec_kernel(
-        q_ptr,
-        codes_ptr,
-        scales_ptr,
-        out_ptr,
-        DK: tl.constexpr,
-        DV: tl.constexpr,
-        NUM_GROUPS: tl.constexpr,
-        GROUP_SIZE: tl.constexpr,
-        BLOCK_K: tl.constexpr,
-    ):
-        """One program per (batch, head): reads int8 [DK, DV] + fp16 scales -> [DV] float32."""
-        pid = tl.program_id(0)
-        q_base = q_ptr + pid * DK
-        c_base = codes_ptr + pid * (DK * DV)
-        s_base = scales_ptr + pid * (DK * NUM_GROUPS)
-        o_base = out_ptr + pid * DV
-
-        col = tl.arange(0, DV)
-        grp_col = col // GROUP_SIZE
-        acc = tl.zeros((DV,), dtype=tl.float32)
-
-        for k0 in tl.static_range(0, DK, BLOCK_K):
-            k_offs = k0 + tl.arange(0, BLOCK_K)
-            if (DK % BLOCK_K) != 0:
-                k_mask = k_offs < DK
-                q_vec = tl.load(q_base + k_offs, mask=k_mask, other=0.0).to(tl.float32)
-                c_offs = k_offs[:, None] * DV + col[None, :]
-                c_val = tl.load(c_base + c_offs, mask=k_mask[:, None], other=0).to(tl.float32)
-                s_offs = k_offs[:, None] * NUM_GROUPS + grp_col[None, :]
-                sc = tl.load(s_base + s_offs, mask=k_mask[:, None], other=0.0).to(tl.float32)
-            else:
-                q_vec = tl.load(q_base + k_offs).to(tl.float32)
-                c_offs = k_offs[:, None] * DV + col[None, :]
-                c_val = tl.load(c_base + c_offs).to(tl.float32)
-                s_offs = k_offs[:, None] * NUM_GROUPS + grp_col[None, :]
-                sc = tl.load(s_base + s_offs).to(tl.float32)
-            acc += tl.sum((q_vec[:, None] * sc) * c_val, axis=0)
-
-        tl.store(o_base + col, acc)
-
-    @triton.jit
-    def _fused_int8_group_quantize_kernel(
-        z_ptr,
-        codes_ptr,
-        scales_ptr,
-        NUM_ROWS,
-        GROUP_SIZE: tl.constexpr,
-        BLOCK_GROUPS: tl.constexpr,
-    ):
-        """Single-pass group-32 INT8 quantize directly into int8 + fp16 scales."""
-        pid = tl.program_id(0)
-        g_offs = pid * BLOCK_GROUPS + tl.arange(0, BLOCK_GROUPS)
-        g_mask = g_offs < NUM_ROWS
-
-        elem_offs = tl.arange(0, GROUP_SIZE)
-        idx = g_offs[:, None] * GROUP_SIZE + elem_offs[None, :]
-        z_val = tl.load(z_ptr + idx, mask=g_mask[:, None], other=0.0).to(tl.float32)
-
-        maxabs = tl.max(tl.abs(z_val), axis=1)
-        raw_scale = tl.where(maxabs == 0.0, 1.0, maxabs / 127.0)
-        scale_fp16 = raw_scale.to(tl.float16)
-        tl.store(scales_ptr + g_offs, scale_fp16, mask=g_mask)
-
-        scale_eff = tl.maximum(scale_fp16.to(tl.float32), 1e-12)[:, None]
-        q_val = tl.minimum(tl.maximum(tl.extra.cuda.libdevice.rint(z_val / scale_eff), -127.0), 127.0).to(tl.int8)
-        tl.store(codes_ptr + idx, q_val, mask=g_mask[:, None])
-
-    @triton.jit
     def _fused_nf4_matvec_kernel(
         q_ptr,
         codes_ptr,
@@ -501,8 +492,9 @@ if HAS_TRITON:
         NUM_GROUPS: tl.constexpr,
         HALF_GROUP: tl.constexpr,
         BLOCK_K: tl.constexpr,
+        IS_NVFP4: tl.constexpr,
     ):
-        """One program per (batch, head): reads packed [DK, DV/2] uint8 NF4 -> [DV] float32 (register LUT)."""
+        """One program per (batch, head): reads packed [DK, DV/2] uint8 NF4/NVFP4 -> [DV] float32 (register LUT)."""
         pid = tl.program_id(0)
         q_base = q_ptr + pid * DK
         c_base = codes_ptr + pid * (DK * HALF_DV)
@@ -532,8 +524,12 @@ if HAS_TRITON:
                 sc = tl.load(s_base + s_offs).to(tl.float32)
             q_sc = q_vec[:, None] * sc
 
-            lo_f = _nf4_decode_reg((packed & 0x0F).to(tl.int32))
-            hi_f = _nf4_decode_reg(((packed >> 4) & 0x0F).to(tl.int32))
+            if IS_NVFP4:
+                lo_f = _nvfp4_decode_reg((packed & 0x0F).to(tl.int32))
+                hi_f = _nvfp4_decode_reg(((packed >> 4) & 0x0F).to(tl.int32))
+            else:
+                lo_f = _nf4_decode_reg((packed & 0x0F).to(tl.int32))
+                hi_f = _nf4_decode_reg(((packed >> 4) & 0x0F).to(tl.int32))
 
             acc_even += tl.sum(q_sc * lo_f, axis=0)
             acc_odd += tl.sum(q_sc * hi_f, axis=0)
@@ -592,8 +588,9 @@ if HAS_TRITON:
         NUM_ROWS,
         GROUP_SIZE: tl.constexpr,
         BLOCK_GROUPS: tl.constexpr,
+        QMAX: tl.constexpr,
     ):
-        """Single-pass group-32 INT8 quantize directly into int8 + fp16 scales."""
+        """Single-pass group INT8/INT6 quantize directly into int8 + fp16 scales."""
         pid = tl.program_id(0)
         g_offs = pid * BLOCK_GROUPS + tl.arange(0, BLOCK_GROUPS)
         g_mask = g_offs < NUM_ROWS
@@ -603,12 +600,12 @@ if HAS_TRITON:
         z_val = tl.load(z_ptr + idx, mask=g_mask[:, None], other=0.0).to(tl.float32)
 
         maxabs = tl.max(tl.abs(z_val), axis=1)
-        raw_scale = tl.where(maxabs == 0.0, 1.0, maxabs / 127.0)
+        raw_scale = tl.where(maxabs == 0.0, 1.0, maxabs / QMAX)
         scale_fp16 = raw_scale.to(tl.float16)
         tl.store(scales_ptr + g_offs, scale_fp16, mask=g_mask)
 
         scale_eff = tl.maximum(scale_fp16.to(tl.float32), 1e-12)[:, None]
-        q_val = tl.minimum(tl.maximum(tl.extra.cuda.libdevice.rint(z_val / scale_eff), -127.0), 127.0).to(tl.int8)
+        q_val = tl.minimum(tl.maximum(tl.extra.cuda.libdevice.rint(z_val / scale_eff), -QMAX), QMAX).to(tl.int8)
         tl.store(codes_ptr + idx, q_val, mask=g_mask[:, None])
 
     @triton.jit
@@ -665,13 +662,9 @@ if HAS_TRITON:
         HALF_GROUP: tl.constexpr,
         BLOCK_GROUPS: tl.constexpr,
         CLIP_SEARCH: tl.constexpr,
+        IS_NVFP4: tl.constexpr,
     ):
-        """Single-pass Triton group-32 NF4 quantize + optional 5-point Gaussian clip search + pack.
-
-        Loads each group of 32 floats ONCE into GPU registers, searches optimal clip scale
-        across (0.78, 0.85, 0.92, 0.96, 1.00) with ZERO HBM intermediate allocations, and
-        writes packed uint4 nibbles + fp16 scales directly to HBM.
-        """
+        """Single-pass Triton group NF4/NVFP4 quantize + optional 5-point clip search + pack."""
         pid = tl.program_id(0)
         g_offs = pid * BLOCK_GROUPS + tl.arange(0, BLOCK_GROUPS)
         g_mask = g_offs < NUM_ROWS
@@ -691,8 +684,12 @@ if HAS_TRITON:
             # Candidate 0: ratio = 0.78
             s0_fp16 = tl.where(maxabs == 0.0, 1.0, maxabs * 0.78).to(tl.float16)
             s0_eff = tl.maximum(s0_fp16.to(tl.float32), 1e-12)[:, None]
-            ie0, ve0 = _nf4_encode_reg(z_even / s0_eff)
-            io0, vo0 = _nf4_encode_reg(z_odd / s0_eff)
+            if IS_NVFP4:
+                ie0, ve0 = _nvfp4_encode_reg(z_even / s0_eff)
+                io0, vo0 = _nvfp4_encode_reg(z_odd / s0_eff)
+            else:
+                ie0, ve0 = _nf4_encode_reg(z_even / s0_eff)
+                io0, vo0 = _nf4_encode_reg(z_odd / s0_eff)
             de0 = ve0 * s0_eff - z_even
             do0 = vo0 * s0_eff - z_odd
             best_err = tl.sum(de0 * de0 + do0 * do0, axis=1)
@@ -702,8 +699,12 @@ if HAS_TRITON:
             # Candidate 1: ratio = 0.85
             s1_fp16 = tl.where(maxabs == 0.0, 1.0, maxabs * 0.85).to(tl.float16)
             s1_eff = tl.maximum(s1_fp16.to(tl.float32), 1e-12)[:, None]
-            ie1, ve1 = _nf4_encode_reg(z_even / s1_eff)
-            io1, vo1 = _nf4_encode_reg(z_odd / s1_eff)
+            if IS_NVFP4:
+                ie1, ve1 = _nvfp4_encode_reg(z_even / s1_eff)
+                io1, vo1 = _nvfp4_encode_reg(z_odd / s1_eff)
+            else:
+                ie1, ve1 = _nf4_encode_reg(z_even / s1_eff)
+                io1, vo1 = _nf4_encode_reg(z_odd / s1_eff)
             de1 = ve1 * s1_eff - z_even
             do1 = vo1 * s1_eff - z_odd
             err1 = tl.sum(de1 * de1 + do1 * do1, axis=1)
@@ -716,8 +717,12 @@ if HAS_TRITON:
             # Candidate 2: ratio = 0.92
             s2_fp16 = tl.where(maxabs == 0.0, 1.0, maxabs * 0.92).to(tl.float16)
             s2_eff = tl.maximum(s2_fp16.to(tl.float32), 1e-12)[:, None]
-            ie2, ve2 = _nf4_encode_reg(z_even / s2_eff)
-            io2, vo2 = _nf4_encode_reg(z_odd / s2_eff)
+            if IS_NVFP4:
+                ie2, ve2 = _nvfp4_encode_reg(z_even / s2_eff)
+                io2, vo2 = _nvfp4_encode_reg(z_odd / s2_eff)
+            else:
+                ie2, ve2 = _nf4_encode_reg(z_even / s2_eff)
+                io2, vo2 = _nf4_encode_reg(z_odd / s2_eff)
             de2 = ve2 * s2_eff - z_even
             do2 = vo2 * s2_eff - z_odd
             err2 = tl.sum(de2 * de2 + do2 * do2, axis=1)
@@ -730,8 +735,12 @@ if HAS_TRITON:
             # Candidate 3: ratio = 0.96
             s3_fp16 = tl.where(maxabs == 0.0, 1.0, maxabs * 0.96).to(tl.float16)
             s3_eff = tl.maximum(s3_fp16.to(tl.float32), 1e-12)[:, None]
-            ie3, ve3 = _nf4_encode_reg(z_even / s3_eff)
-            io3, vo3 = _nf4_encode_reg(z_odd / s3_eff)
+            if IS_NVFP4:
+                ie3, ve3 = _nvfp4_encode_reg(z_even / s3_eff)
+                io3, vo3 = _nvfp4_encode_reg(z_odd / s3_eff)
+            else:
+                ie3, ve3 = _nf4_encode_reg(z_even / s3_eff)
+                io3, vo3 = _nf4_encode_reg(z_odd / s3_eff)
             de3 = ve3 * s3_eff - z_even
             do3 = vo3 * s3_eff - z_odd
             err3 = tl.sum(de3 * de3 + do3 * do3, axis=1)
@@ -744,8 +753,12 @@ if HAS_TRITON:
             # Candidate 4: ratio = 1.00
             s4_fp16 = tl.where(maxabs == 0.0, 1.0, maxabs).to(tl.float16)
             s4_eff = tl.maximum(s4_fp16.to(tl.float32), 1e-12)[:, None]
-            ie4, ve4 = _nf4_encode_reg(z_even / s4_eff)
-            io4, vo4 = _nf4_encode_reg(z_odd / s4_eff)
+            if IS_NVFP4:
+                ie4, ve4 = _nvfp4_encode_reg(z_even / s4_eff)
+                io4, vo4 = _nvfp4_encode_reg(z_odd / s4_eff)
+            else:
+                ie4, ve4 = _nf4_encode_reg(z_even / s4_eff)
+                io4, vo4 = _nf4_encode_reg(z_odd / s4_eff)
             de4 = ve4 * s4_eff - z_even
             do4 = vo4 * s4_eff - z_odd
             err4 = tl.sum(de4 * de4 + do4 * do4, axis=1)
@@ -756,8 +769,12 @@ if HAS_TRITON:
         else:
             best_scale = tl.where(maxabs == 0.0, 1.0, maxabs).to(tl.float16)
             s_eff = tl.maximum(best_scale.to(tl.float32), 1e-12)[:, None]
-            ie, _ = _nf4_encode_reg(z_even / s_eff)
-            io, _ = _nf4_encode_reg(z_odd / s_eff)
+            if IS_NVFP4:
+                ie, _ = _nvfp4_encode_reg(z_even / s_eff)
+                io, _ = _nvfp4_encode_reg(z_odd / s_eff)
+            else:
+                ie, _ = _nf4_encode_reg(z_even / s_eff)
+                io, _ = _nf4_encode_reg(z_odd / s_eff)
             best_packed = ((ie & 0x0F) | ((io & 0x0F) << 4)).to(tl.uint8)
 
         tl.store(scales_ptr + g_offs, best_scale, mask=g_mask)
@@ -1024,8 +1041,9 @@ def fused_int8_state_readout(
 def fused_int8_group_quantize(
     z: torch.Tensor,
     group_size: int = 32,
+    qmax: int = 127,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
-    """Single-pass Triton group-32 INT8 quantize directly into int8 + fp16 scales."""
+    """Single-pass Triton group INT8/INT6 quantize directly into int8 + fp16 scales."""
     zf = z.contiguous() if z.dtype in (torch.float32, torch.float16, torch.bfloat16) else z.float().contiguous()
     orig_lead = zf.shape[:-1]
     dv = zf.shape[-1]
@@ -1044,6 +1062,7 @@ def fused_int8_group_quantize(
         total_groups,
         GROUP_SIZE=group_size,
         BLOCK_GROUPS=block_groups,
+        QMAX=float(qmax),
         num_warps=4,
     )
     return codes, scales
@@ -1098,8 +1117,9 @@ def fused_nf4_state_readout(
     scales: torch.Tensor,
     lut: Optional[torch.Tensor] = None,
     group_size: int = 32,
+    is_nvfp4: bool = False,
 ) -> torch.Tensor:
-    """Fused Triton NF4 matvec: computes q_rot @ dequant_nf4(codes, scales) in registers."""
+    """Fused Triton NF4/NVFP4 matvec: computes q_rot @ dequant(codes, scales) in registers."""
     lead_shape = q_rot.shape[:-1]
     dk = codes.shape[-2]
     half_dv = codes.shape[-1]
@@ -1123,9 +1143,20 @@ def fused_nf4_state_readout(
         NUM_GROUPS=num_groups,
         HALF_GROUP=group_size // 2,
         BLOCK_K=block_k,
+        IS_NVFP4=bool(is_nvfp4),
         num_warps=2,
     )
     return out.view(*lead_shape, dv)
+
+
+def fused_nvfp4_state_readout(
+    q_rot: torch.Tensor,
+    codes: torch.Tensor,
+    scales: torch.Tensor,
+    group_size: int = 32,
+) -> torch.Tensor:
+    """Fused Triton NVFP4 (E2M1) matvec in registers."""
+    return fused_nf4_state_readout(q_rot, codes, scales, group_size=group_size, is_nvfp4=True)
 
 
 def fused_int4_group_quantize(
@@ -1167,8 +1198,9 @@ def fused_nf4_group_quantize(
     z: torch.Tensor,
     group_size: int = 32,
     clip_search: bool = True,
+    is_nvfp4: bool = False,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
-    """Single-pass Triton group-32 NF4 quantize (+ optional 5-point clip search) + nibble pack."""
+    """Single-pass Triton group NF4/NVFP4 quantize (+ optional 5-point clip search) + nibble pack."""
     zf = z.contiguous() if z.dtype in (torch.float32, torch.float16, torch.bfloat16) else z.float().contiguous()
     orig_lead = zf.shape[:-1]
     dv = zf.shape[-1]
@@ -1189,9 +1221,19 @@ def fused_nf4_group_quantize(
         HALF_GROUP=half_group,
         BLOCK_GROUPS=block_groups,
         CLIP_SEARCH=bool(clip_search),
+        IS_NVFP4=bool(is_nvfp4),
         num_warps=4,
     )
     return codes, scales
+
+
+def fused_nvfp4_group_quantize(
+    z: torch.Tensor,
+    group_size: int = 32,
+    clip_search: bool = True,
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Single-pass Triton group NVFP4 (E2M1) quantize + nibble pack."""
+    return fused_nf4_group_quantize(z, group_size=group_size, clip_search=clip_search, is_nvfp4=True)
 
 
 def can_use_triton_bch_quantize(
@@ -1203,7 +1245,7 @@ def can_use_triton_bch_quantize(
 ) -> bool:
     if not HAS_TRITON or not state.is_cuda or uv is not None or not rotate_k:
         return False
-    if precision not in ("int8", "int4", "nf4") or state.ndim < 3:
+    if precision not in ("int8", "int6", "int4", "nf4", "nvfp4") or state.ndim < 3:
         return False
     dk, dv = state.shape[-2], state.shape[-1]
     if dk != dv or dk not in (32, 64, 128):
@@ -1285,8 +1327,12 @@ def fused_bch_quantize(
     )
     if precision == "nf4":
         return fused_nf4_group_quantize(z_bf16, group_size=group_size, clip_search=clip_search)
+    if precision == "nvfp4":
+        return fused_nvfp4_group_quantize(z_bf16, group_size=group_size, clip_search=clip_search)
     if precision == "int8":
-        return fused_int8_group_quantize(z_bf16, group_size=group_size)
+        return fused_int8_group_quantize(z_bf16, group_size=group_size, qmax=127)
+    if precision == "int6":
+        return fused_int8_group_quantize(z_bf16, group_size=group_size, qmax=31)
     return fused_int4_group_quantize(z_bf16, group_size=group_size)
 
 
@@ -1309,7 +1355,8 @@ def fused_bch_readout_128(
     num_heads = int(ik.shape[0])
     n = int(q.numel() // 128)
     num_groups = 128 // group_size
-    prec_mode = 2 if precision == "int8" else (1 if precision == "nf4" else 0)
+    prec_map = {"int4": 0, "nf4": 1, "int8": 2, "int6": 2, "nvfp4": 3}
+    prec_mode = prec_map[precision]
 
     q_flat = q.float().contiguous().view(n, 128)
     c_flat = codes.contiguous().view(n, 128, -1)
@@ -1402,8 +1449,10 @@ def fused_leapquant_readout(
     """Single-kernel full LeapQuant readout: (q * smooth) @ res_q + (q @ L) @ R."""
     lead_shape = q.shape[:-1]
     dk = int(q.shape[-1])
-    is_int8 = precision == "int8"
-    dv = int(codes.shape[-1]) if is_int8 else int(codes.shape[-1]) * 2
+    prec_map = {"int4": 0, "nf4": 1, "int8": 2, "int6": 2, "nvfp4": 3}
+    prec_mode = prec_map[precision]
+    is_byte_code = prec_mode == 2
+    dv = int(codes.shape[-1]) if is_byte_code else int(codes.shape[-1]) * 2
     rank = int(left.shape[-1])
     rank_pad = 1
     while rank_pad < max(rank, 1):
@@ -1436,7 +1485,7 @@ def fused_leapquant_readout(
         NUM_GROUPS=num_groups,
         HALF_GROUP=group_size // 2,
         BLOCK_K=block_k,
-        IS_INT8=is_int8,
-        num_warps=4 if is_int8 else 2,
+        PREC_MODE=prec_mode,
+        num_warps=4 if is_byte_code else 2,
     )
     return out.view(*lead_shape, dv)

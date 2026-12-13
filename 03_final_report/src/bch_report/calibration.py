@@ -521,7 +521,7 @@ def build_layer_transforms_from_artifact(
     for k, entry in artifact["layers"].items():
         idx = int(k)
         uv = None
-        if eff_mode in ("bch_alt", "bch", "ours"):
+        if eff_mode in ("bch_alt", "bch", "ours", "bch_hybrid", "hybrid"):
             wk = entry["wk"]
             wv = entry["wv"]
             rotate_k, rotate_v = True, True

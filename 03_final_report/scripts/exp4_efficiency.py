@@ -78,7 +78,7 @@ def benchmark_single(
 
     transform = None
     damp_idx = None
-    if method == "bch_alt":
+    if method in ("bch_alt", "bch_hybrid"):
         transform = BilateralHadamardTransform.identity(num_heads, dk, dv, layer_idx=0, device=device)
     elif method == "bch_v2":
         transform = BilateralHadamardTransform.identity(num_heads, dk, dv, layer_idx=0, rotate_v=False, device=device)
@@ -161,11 +161,16 @@ def main() -> int:
         ("DAMP (INT8)", "damp", "int8"),
         ("LeapQuant (INT8)", "leapquant", "int8"),
         ("BCH-Alt / Ours (INT8)", "bch_alt", "int8"),
+        ("BCH-Alt / Ours (INT6)", "bch_alt", "int6"),
         ("Naive AbsMax (INT4)", "naive", "int4"),
         ("DAMP (INT4)", "damp", "int4"),
         ("LeapQuant (INT4)", "leapquant", "int4"),
+        ("LeapQuant (NVFP4)", "leapquant", "nvfp4"),
         ("BCH-Alt / Ours (INT4)", "bch_alt", "int4"),
         ("BCH-Alt / Ours (NF4)", "bch_alt", "nf4"),
+        ("BCH-Alt / Ours (NVFP4)", "bch_alt", "nvfp4"),
+        ("BCH-Hybrid (NF4, r=2)", "bch_hybrid", "nf4"),
+        ("BCH-Hybrid (NVFP4, r=2)", "bch_hybrid", "nvfp4"),
         ("BCH-v2 1D (INT4)", "bch_v2", "int4"),
     ]
 

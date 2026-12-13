@@ -37,6 +37,8 @@ from .triton_kernels import (
     fused_leapquant_readout,
     fused_nf4_group_quantize,
     fused_nf4_state_readout,
+    fused_nvfp4_group_quantize,
+    fused_nvfp4_state_readout,
 )
 
 
@@ -62,9 +64,41 @@ NF4_LEVELS_LIST = [
 NF4_LEVELS = torch.tensor(NF4_LEVELS_LIST, dtype=torch.float32)
 NF4_MIDPOINTS = 0.5 * (NF4_LEVELS[:-1] + NF4_LEVELS[1:])
 
+# Exact 16-level IEEE/NVIDIA FP4 (E2M1) codebook normalized by 6.0:
+# {0, +-0.5, +-1, +-1.5, +-2, +-3, +-4, +-6} / 6.0 (with -0.0 and +0.0 at idx 7, 8)
+NVFP4_LEVELS_LIST = [
+    -1.0,
+    -2.0 / 3.0,
+    -0.5,
+    -1.0 / 3.0,
+    -0.25,
+    -1.0 / 6.0,
+    -1.0 / 12.0,
+    0.0,
+    0.0,
+    1.0 / 12.0,
+    1.0 / 6.0,
+    0.25,
+    1.0 / 3.0,
+    0.5,
+    2.0 / 3.0,
+    1.0,
+]
+NVFP4_LEVELS = torch.tensor(NVFP4_LEVELS_LIST, dtype=torch.float32)
+NVFP4_MIDPOINTS = 0.5 * (NVFP4_LEVELS[:-1] + NVFP4_LEVELS[1:])
+
 
 def _tensor_bytes(t: Optional[torch.Tensor]) -> int:
     return 0 if t is None else int(t.numel() * t.element_size())
+
+
+def _code_bytes(codes: Optional[torch.Tensor], precision: str) -> int:
+    """Exact packed storage bytes for quantized codes (accounts for logical 6-bit packing for int6)."""
+    if codes is None:
+        return 0
+    if precision == "int6":
+        return int((codes.numel() * 6 + 7) // 8)
+    return _tensor_bytes(codes)
 
 
 def pack_int4(codes: torch.Tensor) -> torch.Tensor:
@@ -124,7 +158,8 @@ def group_quantize_tensor(
     blocks = xf.unflatten(-1, (-1, group_size))
     maxabs = blocks.abs().amax(dim=-1, keepdim=True)
 
-    if precision == "int8":
+    if precision in ("int8", "int6"):
+        qmax = 127 if precision == "int8" else 31
         if (
             HAS_TRITON
             and xf.is_cuda
@@ -133,11 +168,11 @@ def group_quantize_tensor(
             and (group_size & (group_size - 1)) == 0
             and xf.numel() > 0
         ):
-            return fused_int8_group_quantize(xf, group_size=group_size)
-        scale = torch.where(maxabs == 0, torch.ones_like(maxabs), maxabs / 127.0)
+            return fused_int8_group_quantize(xf, group_size=group_size, qmax=qmax)
+        scale = torch.where(maxabs == 0, torch.ones_like(maxabs), maxabs / float(qmax))
         scale_stored = scale.to(scale_dtype)
         scale_eff = scale_stored.float().clamp_min(1e-12)
-        codes = (blocks / scale_eff).round().clamp(-127, 127).to(torch.int8).flatten(-2)
+        codes = (blocks / scale_eff).round().clamp(-qmax, qmax).to(torch.int8).flatten(-2)
         return codes, scale_stored
 
     if precision == "int4":
@@ -156,7 +191,8 @@ def group_quantize_tensor(
         q = (blocks / scale_eff).round().clamp(-7, 7).flatten(-2)
         return pack_int4(q), scale_stored
 
-    if precision == "nf4":
+    if precision in ("nf4", "nvfp4"):
+        is_nvfp4 = precision == "nvfp4"
         if (
             HAS_TRITON
             and xf.is_cuda
@@ -165,8 +201,11 @@ def group_quantize_tensor(
             and (group_size & (group_size - 1)) == 0
             and xf.numel() > 0
         ):
+            if is_nvfp4:
+                return fused_nvfp4_group_quantize(xf, group_size=group_size, clip_search=nf4_clip_search)
             return fused_nf4_group_quantize(xf, group_size=group_size, clip_search=nf4_clip_search)
-        midpoints = NF4_MIDPOINTS.to(device=xf.device, dtype=torch.float32)
+        midpoints = (NVFP4_MIDPOINTS if is_nvfp4 else NF4_MIDPOINTS).to(device=xf.device, dtype=torch.float32)
+        lut = (NVFP4_LEVELS if is_nvfp4 else NF4_LEVELS).to(device=xf.device, dtype=torch.float32)
         if nf4_clip_search:
             ratios = torch.tensor((0.78, 0.85, 0.92, 0.96, 1.00), device=xf.device, dtype=torch.float32)
             ratio_view = ratios.view((len(ratios),) + (1,) * maxabs.ndim)
@@ -176,7 +215,6 @@ def group_quantize_tensor(
             cand_eff = cand_stored.float().clamp_min(1e-12)
             normed = (blocks.unsqueeze(0) / cand_eff).clamp(-1.0, 1.0)
             idx_all = torch.bucketize(normed.contiguous(), midpoints)
-            lut = NF4_LEVELS.to(device=xf.device, dtype=torch.float32)
             recon_all = lut[idx_all] * cand_eff
             mse_all = (recon_all - blocks.unsqueeze(0)).square().mean(dim=-1)
             best_r = mse_all.argmin(dim=0)
@@ -202,13 +240,17 @@ def group_dequantize_tensor(
     group_size: int = 32,
 ) -> torch.Tensor:
     """Inverse of `group_quantize_tensor`, returning float32 tensor."""
-    if precision == "int8":
+    if precision in ("int8", "int6"):
         vals = codes.float()
     elif precision == "int4":
         vals = unpack_int4(codes)
     elif precision == "nf4":
         idx = unpack_uint4(codes)
         lut = NF4_LEVELS.to(device=codes.device, dtype=torch.float32)
+        vals = lut[idx]
+    elif precision == "nvfp4":
+        idx = unpack_uint4(codes)
+        lut = NVFP4_LEVELS.to(device=codes.device, dtype=torch.float32)
         vals = lut[idx]
     else:
         raise ValueError(f"Unsupported group precision: {precision!r}")
@@ -301,8 +343,8 @@ class NaiveAbsMaxQuantizer(BaseStateQuantizer):
 
     def __init__(self, precision: str = "int4", group_size: int = 32) -> None:
         super().__init__(precision=precision, group_size=group_size)
-        if self.precision not in ("int8", "int4", "nf4"):
-            raise ValueError(f"NaiveAbsMaxQuantizer expects int8/int4/nf4, got {precision}")
+        if self.precision not in ("int8", "int6", "int4", "nf4", "nvfp4"):
+            raise ValueError(f"NaiveAbsMaxQuantizer expects int8/int6/int4/nf4/nvfp4, got {precision}")
 
     def quantize(self, state: torch.Tensor) -> QuantizedState:
         codes, scales = group_quantize_tensor(state, self.precision, self.group_size)
@@ -310,12 +352,14 @@ class NaiveAbsMaxQuantizer(BaseStateQuantizer):
         grp = self.group_size
 
         def _read(q: torch.Tensor) -> torch.Tensor:
-            if prec == "int8" and can_use_triton_readout(q, codes, scales, grp):
+            if prec in ("int8", "int6") and can_use_triton_readout(q, codes, scales, grp):
                 return fused_int8_state_readout(q, codes, scales, group_size=grp)
             if prec == "int4" and can_use_triton_readout(q, codes, scales, grp):
                 return fused_int4_state_readout(q, codes, scales, group_size=grp)
             if prec == "nf4" and can_use_triton_readout(q, codes, scales, grp):
                 return fused_nf4_state_readout(q, codes, scales, group_size=grp)
+            if prec == "nvfp4" and can_use_triton_readout(q, codes, scales, grp):
+                return fused_nvfp4_state_readout(q, codes, scales, group_size=grp)
             s = group_dequantize_tensor(codes, scales, prec, grp)
             return (q.float().unsqueeze(-2) @ s).squeeze(-2)
 
@@ -326,7 +370,7 @@ class NaiveAbsMaxQuantizer(BaseStateQuantizer):
             dequantize_fn=lambda: group_dequantize_tensor(codes, scales, self.precision, self.group_size),
             read_fn=_read,
             byte_breakdown={
-                "codes": _tensor_bytes(codes),
+                "codes": _code_bytes(codes, self.precision),
                 "group_scales": _tensor_bytes(scales),
             },
         )
@@ -478,10 +522,10 @@ class LeapQuantQuantizer(BaseStateQuantizer):
         compensator_dtype: torch.dtype = torch.float16,
     ) -> None:
         super().__init__(precision=precision, group_size=group_size)
-        if self.precision not in ("int8", "int4"):
-            raise ValueError(f"LeapQuantQuantizer expects int8/int4, got {precision}")
-        # Default ranks matching paper / project: r=4 for INT8, r=6 for INT4 (~6.1 eff bits)
-        self.rank = int(rank) if rank is not None else (4 if self.precision == "int8" else 6)
+        if self.precision not in ("int8", "int6", "int4", "nf4", "nvfp4"):
+            raise ValueError(f"LeapQuantQuantizer expects int8/int6/int4/nf4/nvfp4, got {precision}")
+        # Default ranks matching paper / project: r=4 for INT8/INT6, r=6 for 4-bit
+        self.rank = int(rank) if rank is not None else (4 if self.precision in ("int8", "int6") else 6)
         self.power_iters = int(power_iters)
         self.exact_svd = bool(exact_svd)
         self.compensator_dtype = compensator_dtype
@@ -547,7 +591,7 @@ class LeapQuantQuantizer(BaseStateQuantizer):
             return res_q * smoothing.float() + (left.float() @ right.float())
 
         def _read(q: torch.Tensor) -> torch.Tensor:
-            if self.precision in ("int8", "int4") and can_use_triton_readout(q, codes, scales, self.group_size):
+            if self.precision in ("int8", "int6", "int4", "nf4", "nvfp4") and can_use_triton_readout(q, codes, scales, self.group_size):
                 return fused_leapquant_readout(
                     q,
                     codes,
@@ -568,7 +612,7 @@ class LeapQuantQuantizer(BaseStateQuantizer):
             dequantize_fn=_dequant,
             read_fn=_read,
             byte_breakdown={
-                "codes": _tensor_bytes(codes),
+                "codes": _code_bytes(codes, self.precision),
                 "group_scales": _tensor_bytes(scales),
                 "row_smoothing": _tensor_bytes(smoothing),
                 "compensators_lr": _tensor_bytes(left) + _tensor_bytes(right),
@@ -594,8 +638,8 @@ class BCHAltQuantizer(BaseStateQuantizer):
         group_size: int = 32,
     ) -> None:
         super().__init__(precision=precision, group_size=group_size)
-        if self.precision not in ("int8", "int4", "nf4"):
-            raise ValueError(f"BCHAltQuantizer expects int8/int4/nf4, got {precision}")
+        if self.precision not in ("int8", "int6", "int4", "nf4", "nvfp4"):
+            raise ValueError(f"BCHAltQuantizer expects int8/int6/int4/nf4/nvfp4, got {precision}")
         self.transform = transform
 
     def quantize(self, state: torch.Tensor) -> QuantizedState:
@@ -630,7 +674,7 @@ class BCHAltQuantizer(BaseStateQuantizer):
         iv_dev = tr.iv.to(device=state.device, dtype=torch.float32).contiguous()
 
         def _read(q: torch.Tensor) -> torch.Tensor:
-            if self.precision in ("int8", "int4", "nf4") and can_use_triton_readout(q, codes, scales, self.group_size):
+            if self.precision in ("int8", "int6", "int4", "nf4", "nvfp4") and can_use_triton_readout(q, codes, scales, self.group_size):
                 if tr.uv is None and q.shape[-1] == 128 and state.shape[-1] == 128:
                     return fused_bch_readout_128(
                         q,
@@ -648,10 +692,12 @@ class BCHAltQuantizer(BaseStateQuantizer):
                 qf = q.float() * ik_dev
                 if tr.rotate_k:
                     qf = fwht(qf, axis=-1) * sk_dev
-                if self.precision == "int8":
+                if self.precision in ("int8", "int6"):
                     out = fused_int8_state_readout(qf, codes, scales, group_size=self.group_size)
                 elif self.precision == "int4":
                     out = fused_int4_state_readout(qf, codes, scales, group_size=self.group_size)
+                elif self.precision == "nvfp4":
+                    out = fused_nvfp4_state_readout(qf, codes, scales, group_size=self.group_size)
                 else:
                     out = fused_nf4_state_readout(qf, codes, scales, group_size=self.group_size)
                 if tr.uv is not None:
@@ -669,7 +715,7 @@ class BCHAltQuantizer(BaseStateQuantizer):
             dequantize_fn=_dequant,
             read_fn=_read,
             byte_breakdown={
-                "codes": _tensor_bytes(codes),
+                "codes": _code_bytes(codes, self.precision),
                 "group_scales": _tensor_bytes(scales),
                 "transform_vectors": self.transform.metadata_bytes(torch.float16),
             },
@@ -705,6 +751,86 @@ class BCHv3Quantizer(BCHAltQuantizer):
     name = "bch_v3"
 
 
+class BCHHybridQuantizer(BaseStateQuantizer):
+    """BCH-Hybrid: Lightweight FP16 Low-Rank Compensator + BCH-Alt Residual Quantization.
+
+    S_q = L @ R + W_k^{-1} H_k^T Q_b(H_k W_k (S - L @ R) W_v H_v) H_v^T W_v^{-1}
+
+    Extracts a compact rank-r FP16 low-rank compensator (default r=2, adding only
+    0.50 bits/elem for D=128) to absorb extreme singular outlier modes, then applies
+    BCH-Alt's calibrated 2D bilateral Hadamard rotation + INT4/NF4/NVFP4 quantization
+    to the residual with single-kernel Triton fused readout.
+    """
+
+    name = "bch_hybrid"
+
+    def __init__(
+        self,
+        transform: BilateralHadamardTransform,
+        precision: str = "nf4",
+        group_size: int = 32,
+        rank: int = 2,
+        power_iters: int = 2,
+        exact_svd: bool = False,
+        compensator_dtype: torch.dtype = torch.float16,
+    ) -> None:
+        super().__init__(precision=precision, group_size=group_size)
+        if self.precision not in ("int8", "int6", "int4", "nf4", "nvfp4"):
+            raise ValueError(f"BCHHybridQuantizer expects int8/int6/int4/nf4/nvfp4, got {precision}")
+        self.transform = transform
+        self.rank = int(rank)
+        self.compensator_dtype = compensator_dtype
+        self._bch = BCHAltQuantizer(transform=transform, precision=self.precision, group_size=group_size)
+        self._comp = LeapQuantQuantizer(
+            precision="int4",
+            group_size=group_size,
+            rank=self.rank,
+            power_iters=power_iters,
+            exact_svd=exact_svd,
+            compensator_dtype=compensator_dtype,
+        )
+
+    def quantize(self, state: torch.Tensor) -> QuantizedState:
+        xf = state.float()
+        if self.rank > 0:
+            left_f, right_f = self._comp._fit_compensators(xf, self.rank)
+            left = left_f.to(self.compensator_dtype).contiguous()
+            right = right_f.to(self.compensator_dtype).contiguous()
+            residual = xf - (left.float() @ right.float())
+        else:
+            left = xf.new_empty((*xf.shape[:-1], 0), dtype=self.compensator_dtype)
+            right = xf.new_empty((*xf.shape[:-2], 0, xf.shape[-1]), dtype=self.compensator_dtype)
+            residual = xf
+
+        res_qstate = self._bch.quantize(residual)
+        rank = self.rank
+
+        def _dequant() -> torch.Tensor:
+            out = res_qstate.dequantize()
+            if rank > 0:
+                out = out + (left.float() @ right.float())
+            return out
+
+        def _read(q: torch.Tensor) -> torch.Tensor:
+            out = res_qstate.read(q)
+            if rank > 0:
+                qf = q.float()
+                out = out + ((qf.unsqueeze(-2) @ left.float()) @ right.float()).squeeze(-2)
+            return out
+
+        bd = dict(res_qstate.byte_breakdown)
+        bd["compensators_lr"] = _tensor_bytes(left) + _tensor_bytes(right)
+
+        return QuantizedState(
+            method=self.name,
+            precision=self.precision,
+            shape=tuple(state.shape),
+            dequantize_fn=_dequant,
+            read_fn=_read,
+            byte_breakdown=bd,
+        )
+
+
 def build_quantizer(
     method: str,
     precision: str,
@@ -715,6 +841,7 @@ def build_quantizer(
     damp_fp16_ratio: float = 0.20,
     leap_rank: Optional[int] = None,
     leap_exact_svd: bool = False,
+    hybrid_rank: Optional[int] = None,
 ) -> BaseStateQuantizer:
     """Factory creating any configured report quantizer."""
     m = method.lower()
@@ -766,4 +893,15 @@ def build_quantizer(
         if transform is None:
             raise ValueError("BCH-v3 quantizer requires a BilateralHadamardTransform")
         return BCHv3Quantizer(transform=transform, precision=p, group_size=group_size)
+    if m in ("bch_hybrid", "hybrid"):
+        if transform is None:
+            raise ValueError("BCH-Hybrid quantizer requires a BilateralHadamardTransform")
+        r = hybrid_rank if hybrid_rank is not None else (leap_rank if leap_rank is not None else 2)
+        return BCHHybridQuantizer(
+            transform=transform,
+            precision=p,
+            group_size=group_size,
+            rank=r,
+            exact_svd=leap_exact_svd,
+        )
     raise ValueError(f"Unknown quantization method: {method!r}")

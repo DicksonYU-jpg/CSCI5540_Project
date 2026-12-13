@@ -49,13 +49,15 @@ def parse_args() -> argparse.Namespace:
     p.add_argument(
         "--method",
         required=True,
-        choices=["fp16", "naive", "damp", "leapquant", "bch_alt", "bch_v2", "bch_v3", "hadamard_only", "bch_no_temporal"],
+        choices=["fp16", "naive", "damp", "leapquant", "bch_alt", "bch_v2", "bch_v3", "bch_hybrid", "hadamard_only", "bch_no_temporal"],
     )
-    p.add_argument("--precision", default="int4", choices=["fp16", "bf16", "int8", "int4", "nf4"])
+    p.add_argument("--precision", default="int4", choices=["fp16", "bf16", "int8", "int6", "int4", "nf4", "nvfp4"])
     p.add_argument("--output-dir", required=True)
     p.add_argument("--window-size", type=int, default=16)
     p.add_argument("--group-size", type=int, default=32)
     p.add_argument("--damp-fp16-ratio", type=float, default=0.20)
+    p.add_argument("--hybrid-rank", type=int, default=2, help="FP16 compensator rank for bch_hybrid (default 2)")
+    p.add_argument("--leap-rank", type=int, default=None, help="Optional override for LeapQuant compensator rank")
     p.add_argument("--batch-size", type=int, default=1, help="Batch size for autoregressive generation")
     p.add_argument("--max-new-tokens", type=int, default=4096)
     p.add_argument("--disable-thinking", action="store_true", help="Pass enable_thinking=False in chat template for concise CoT")
@@ -101,6 +103,10 @@ def main() -> int:
     model_label = args.model_label or Path(args.model).name
     prec = "fp16" if args.method == "fp16" else args.precision
     run_tag = f"{model_label}_{args.benchmark}_{args.method}_{prec}_w{args.window_size}_g{args.group_size}"
+    if args.method == "bch_hybrid":
+        run_tag += f"_r{args.hybrid_rank}"
+    elif args.method == "leapquant" and args.leap_rank is not None:
+        run_tag += f"_r{args.leap_rank}"
     if args.shard_count > 1:
         run_tag += f"_shard{args.shard_index}of{args.shard_count}"
 
@@ -120,7 +126,7 @@ def main() -> int:
     if args.method != "fp16":
         transforms = (
             build_layer_transforms_from_artifact(artifact, device=device, mode=args.method)
-            if (artifact and args.method in ("bch_alt", "bch_v2", "bch_v3", "hadamard_only", "bch_no_temporal"))
+            if (artifact and args.method in ("bch_alt", "bch_v2", "bch_v3", "bch_hybrid", "hadamard_only", "bch_no_temporal"))
             else {}
         )
         quantizers = {}
@@ -128,7 +134,7 @@ def main() -> int:
             idx = info.layer_idx
             t = None
             damp_idx = None
-            if args.method in ("bch_alt", "bch_v3", "hadamard_only", "bch_no_temporal"):
+            if args.method in ("bch_alt", "bch_v3", "bch_hybrid", "hadamard_only", "bch_no_temporal"):
                 t = transforms.get(idx) or BilateralHadamardTransform.identity(info.num_heads, info.dk, info.dv, layer_idx=idx, device=device)
             elif args.method == "bch_v2":
                 t = transforms.get(idx) or BilateralHadamardTransform.identity(info.num_heads, info.dk, info.dv, layer_idx=idx, rotate_v=False, device=device)
@@ -136,7 +142,14 @@ def main() -> int:
                 rank_key = "damp_rank_int8" if prec == "int8" else "damp_rank_int4"
                 damp_idx = artifact["layers"][str(idx)][rank_key]
             quantizers[idx] = build_quantizer(
-                args.method, prec, args.group_size, transform=t, damp_protected_indices=damp_idx, damp_fp16_ratio=args.damp_fp16_ratio
+                args.method,
+                prec,
+                args.group_size,
+                transform=t,
+                damp_protected_indices=damp_idx,
+                damp_fp16_ratio=args.damp_fp16_ratio,
+                leap_rank=args.leap_rank,
+                hybrid_rank=args.hybrid_rank,
             )
 
     print(f"[Exp3B] {run_tag}: {len(sharded_items)} items ({len(completed)} already completed)")

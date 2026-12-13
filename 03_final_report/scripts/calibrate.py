@@ -31,6 +31,12 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--split", default="train")
     p.add_argument("--num-chunks", type=int, default=35, help="Number of calibration chunks (default 35)")
     p.add_argument("--seq-len", type=int, default=2048, help="Tokens per calibration chunk (default 2048)")
+    p.add_argument(
+        "--horizon",
+        type=int,
+        default=None,
+        help="Target inference horizon L for temporal decay gamma_u (default: --seq-len; set e.g. 32768 for 32K reasoning)",
+    )
     p.add_argument("--window-size", type=int, default=16)
     p.add_argument("--group-size", type=int, default=32)
     p.add_argument("--w-min", type=float, default=0.05)
@@ -99,9 +105,10 @@ def main() -> int:
                 for p, req in zip(model.parameters(), orig_req):
                     p.requires_grad_(req)
 
-    print("[Calibrate] Solving closed-form 1/4-power BCD + BCH-v2 + DAMP channel rankings...")
+    horizon = int(args.horizon) if args.horizon is not None else int(args.seq_len)
+    print(f"[Calibrate] Solving closed-form 1/4-power BCD (horizon={horizon}) + BCH-v2 + DAMP channel rankings...")
     artifact = collector.finalize(
-        horizon=args.seq_len,
+        horizon=horizon,
         window_size=args.window_size,
         w_min=args.w_min,
         w_max=args.w_max,

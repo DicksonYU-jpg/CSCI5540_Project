@@ -377,3 +377,80 @@ def test_triton_fused_int4_and_nf4_exact_match():
         assert abs(mse_tr - mse_ref) / max(mse_ref, 1e-12) < 1e-4, (
             f"Triton NF4 quantize (clip_search={clip_search}) MSE mismatch: {mse_tr} vs {mse_ref}"
         )
+
+
+def test_nvfp4_int6_and_bch_hybrid_cpu():
+    """Verify NVFP4 (E2M1), INT6, and BCH-Hybrid bit-accounting and read/dequant equivalence."""
+    torch.manual_seed(2027)
+    b, h, dk, dv = 2, 4, 128, 128
+    state = torch.randn(b, h, dk, dv)
+    q = torch.randn(b, h, dk)
+    transform = BilateralHadamardTransform.identity(h, dk, dv)
+
+    q_int6 = build_quantizer("bch_alt", "int6", group_size=32, transform=transform).quantize(state)
+    assert 6.4 < q_int6.effective_bits < 6.7, f"Unexpected INT6 eff bits: {q_int6.effective_bits}"
+
+    q_nvfp4_g16 = build_quantizer("bch_alt", "nvfp4", group_size=16, transform=transform).quantize(state)
+    assert 4.9 < q_nvfp4_g16.effective_bits < 5.2
+
+    q_hyb_g32 = build_quantizer("bch_hybrid", "nf4", group_size=32, transform=transform, hybrid_rank=2).quantize(state)
+    assert 4.95 < q_hyb_g32.effective_bits < 5.20, f"Unexpected BCH-Hybrid G=32 eff bits: {q_hyb_g32.effective_bits}"
+    assert torch.allclose(q_hyb_g32.read(q), (q.unsqueeze(-2) @ q_hyb_g32.dequantize()).squeeze(-2), atol=1e-4)
+
+    q_hyb_g16 = build_quantizer("bch_hybrid", "nvfp4", group_size=16, transform=transform, hybrid_rank=2).quantize(state)
+    assert 5.45 < q_hyb_g16.effective_bits < 5.70, f"Unexpected BCH-Hybrid G=16 eff bits: {q_hyb_g16.effective_bits}"
+    assert torch.allclose(q_hyb_g16.read(q), (q.unsqueeze(-2) @ q_hyb_g16.dequantize()).squeeze(-2), atol=1e-4)
+
+    q_lq_nvfp4 = build_quantizer("leapquant", "nvfp4", group_size=16, leap_rank=6).quantize(state)
+    assert torch.allclose(q_lq_nvfp4.read(q), (q.unsqueeze(-2) @ q_lq_nvfp4.dequantize()).squeeze(-2), atol=1e-4)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required for Triton fused kernel test")
+def test_triton_nvfp4_int6_and_bch_hybrid_cuda():
+    from bch_report.triton_kernels import HAS_TRITON, fused_nvfp4_group_quantize
+    if not HAS_TRITON:
+        pytest.skip("Triton not installed")
+
+    torch.manual_seed(88)
+    b, h, dk, dv = 4, 8, 128, 128
+    state = torch.randn(b, h, dk, dv, device="cuda", dtype=torch.float32)
+    q = torch.randn(b, h, dk, device="cuda", dtype=torch.float32)
+    wk = torch.empty(h, dk, device="cuda").uniform_(0.3, 3.0)
+    wv = torch.empty(h, dv, device="cuda").uniform_(0.3, 3.0)
+    sk, sv = make_random_signs(6, h, dk, dv, device="cuda")
+    transform = BilateralHadamardTransform(wk, wv, sk, sv)
+
+    for grp in (16, 32):
+        for prec in ("int6", "nvfp4"):
+            qstate = build_quantizer("bch_alt", prec, group_size=grp, transform=transform).quantize(state)
+            fused_y = qstate.read(q)
+            exact_y = (q.unsqueeze(-2) @ qstate.dequantize()).squeeze(-2)
+            assert torch.allclose(fused_y, exact_y, rtol=1e-2, atol=5e-3), (
+                f"Triton BCH-Alt {prec} G={grp} mismatch: max_diff={(fused_y - exact_y).abs().max().item()}"
+            )
+
+        for prec in ("nf4", "nvfp4"):
+            qstate = build_quantizer("bch_hybrid", prec, group_size=grp, transform=transform, hybrid_rank=2).quantize(state)
+            fused_y = qstate.read(q)
+            exact_y = (q.unsqueeze(-2) @ qstate.dequantize()).squeeze(-2)
+            assert torch.allclose(fused_y, exact_y, rtol=1e-2, atol=5e-3), (
+                f"Triton BCH-Hybrid {prec} G={grp} mismatch: max_diff={(fused_y - exact_y).abs().max().item()}"
+            )
+
+        qstate_lq = build_quantizer("leapquant", "nvfp4", group_size=grp, leap_rank=6).quantize(state)
+        fused_lq = qstate_lq.read(q)
+        exact_lq = (q.unsqueeze(-2) @ qstate_lq.dequantize()).squeeze(-2)
+        assert torch.allclose(fused_lq, exact_lq, rtol=1e-2, atol=5e-3), (
+            f"Triton LeapQuant NVFP4 G={grp} mismatch: max_diff={(fused_lq - exact_lq).abs().max().item()}"
+        )
+
+    for clip_search in (False, True):
+        c_nv, s_nv = fused_nvfp4_group_quantize(state, group_size=16, clip_search=clip_search)
+        c_ref, s_ref = group_quantize_tensor(state.cpu(), "nvfp4", group_size=16, nf4_clip_search=clip_search)
+        recon_tr = group_dequantize_tensor(c_nv.cpu(), s_nv.cpu(), "nvfp4", group_size=16)
+        recon_ref = group_dequantize_tensor(c_ref, s_ref, "nvfp4", group_size=16)
+        mse_tr = float((state.cpu() - recon_tr).square().mean().item())
+        mse_ref = float((state.cpu() - recon_ref).square().mean().item())
+        assert abs(mse_tr - mse_ref) / max(mse_ref, 1e-12) < 1e-4, (
+            f"Triton NVFP4 quantize (clip_search={clip_search}) MSE mismatch: {mse_tr} vs {mse_ref}"
+        )

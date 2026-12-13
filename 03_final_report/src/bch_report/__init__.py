@@ -3,6 +3,7 @@
 from .hadamard import fwht, make_random_signs, BilateralHadamardTransform
 from .quantizers import (
     NF4_LEVELS,
+    NVFP4_LEVELS,
     QuantizedState,
     BaseStateQuantizer,
     FullPrecisionQuantizer,
@@ -11,6 +12,8 @@ from .quantizers import (
     LeapQuantQuantizer,
     BCHAltQuantizer,
     BCHv2Quantizer,
+    BCHv3Quantizer,
+    BCHHybridQuantizer,
     build_quantizer,
 )
 from .calibration import (

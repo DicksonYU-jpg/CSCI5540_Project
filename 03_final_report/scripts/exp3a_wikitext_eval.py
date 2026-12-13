@@ -67,6 +67,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--window-size", type=int, default=16)
     p.add_argument("--group-size", type=int, default=32)
     p.add_argument("--damp-fp16-ratio", type=float, default=0.20)
+    p.add_argument("--hybrid-rank", type=int, default=2, help="Low-rank FP16 compensator rank for BCH-Hybrid (default 2)")
+    p.add_argument("--include-hybrid", action="store_true", help="Also evaluate BCH-Hybrid (NF4/NVFP4) + LeapQuant (NVFP4) + BCH-Alt (NVFP4/INT6)")
     p.add_argument("--include-bch-v2", action="store_true", help="Also run 1D BCH-v2 INT4 ablation")
     p.add_argument(
         "--include-ablations",
@@ -99,9 +101,10 @@ def _make_layer_quantizers(
     artifact: Optional[Dict[str, Any]],
     device: torch.device,
     damp_fp16_ratio: float,
+    hybrid_rank: int = 2,
 ) -> Dict[int, BaseStateQuantizer]:
     transforms: Dict[int, BilateralHadamardTransform] = {}
-    if artifact and method in ("bch_alt", "bch", "ours", "bch_v2", "bch_v3", "hadamard_only", "bch_no_temporal"):
+    if artifact and method in ("bch_alt", "bch", "ours", "bch_v2", "bch_v3", "bch_hybrid", "hadamard_only", "bch_no_temporal"):
         transforms = build_layer_transforms_from_artifact(artifact, device=device, mode=method)
 
     out: Dict[int, BaseStateQuantizer] = {}
@@ -109,7 +112,7 @@ def _make_layer_quantizers(
         idx = info.layer_idx
         t = None
         damp_idx = None
-        if method in ("bch_alt", "bch", "ours", "bch_v3", "hadamard_only", "bch_no_temporal"):
+        if method in ("bch_alt", "bch", "ours", "bch_v3", "bch_hybrid", "hadamard_only", "bch_no_temporal"):
             t = transforms.get(idx) or BilateralHadamardTransform.identity(
                 info.num_heads, info.dk, info.dv, layer_idx=idx, device=device
             )
@@ -128,6 +131,7 @@ def _make_layer_quantizers(
             transform=t,
             damp_protected_indices=damp_idx,
             damp_fp16_ratio=damp_fp16_ratio,
+            hybrid_rank=hybrid_rank,
         )
     return out
 
@@ -144,11 +148,12 @@ def evaluate_method(
     group_size: int,
     artifact: Optional[Dict[str, Any]],
     damp_fp16_ratio: float,
+    hybrid_rank: int = 2,
 ) -> Dict[str, Any]:
     device = next(model.parameters()).device
     probe = LinearAttentionAdapter(model)
     quantizers = _make_layer_quantizers(
-        probe.layer_infos, method, precision, group_size, artifact, device, damp_fp16_ratio
+        probe.layer_infos, method, precision, group_size, artifact, device, damp_fp16_ratio, hybrid_rank=hybrid_rank
     )
 
     total_nll = 0.0
@@ -221,7 +226,17 @@ def main() -> int:
             ]
         )
     if args.only_int4:
-        matrix = [m for m in matrix if m[2] in ("fp16", "int4", "nf4")]
+        matrix = [m for m in matrix if m[2] in ("fp16", "int4", "nf4", "nvfp4")]
+    if args.include_hybrid:
+        matrix.extend(
+            [
+                ("BCH-Alt (INT6)", "bch_alt", "int6"),
+                ("BCH-Alt (NVFP4)", "bch_alt", "nvfp4"),
+                ("LeapQuant (NVFP4)", "leapquant", "nvfp4"),
+                (f"BCH-Hybrid (NF4, r={args.hybrid_rank})", "bch_hybrid", "nf4"),
+                (f"BCH-Hybrid (NVFP4, r={args.hybrid_rank})", "bch_hybrid", "nvfp4"),
+            ]
+        )
     if args.include_ablations:
         matrix.extend(
             [
@@ -245,6 +260,7 @@ def main() -> int:
             group_size=args.group_size,
             artifact=artifact,
             damp_fp16_ratio=args.damp_fp16_ratio,
+            hybrid_rank=args.hybrid_rank,
         )
         rows.append(row)
 
