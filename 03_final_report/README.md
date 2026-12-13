@@ -1,6 +1,6 @@
-# 03 — Final Report Codebase (`BCH-Alt` & `BCH-Hybrid-Persistent`)
+# 03 — Final Report Codebase (`BCHQ` & `BCHQ-HP`)
 
-Clean, reproducible, `uv`-managed experimental codebase supporting the CSCI5540 Final Report on **BCH-Alt (Bilateral Channel-Scaled Hadamard Alternating Optimization)** and **BCH-Hybrid-Persistent** for hybrid linear-attention LLMs (**Gated DeltaNet / GDN** and **Kimi Delta Attention / KDA**).
+Clean, reproducible, `uv`-managed experimental codebase supporting the CSCI5540 Final Report on **BCHQ** (Bilateral Channel-Scaled Hadamard Quantization, `--method bch_alt`) and **BCHQ-HP** (Hybrid Persistent low-rank subspace tracking, `--method bch_hybrid`) for hybrid linear-attention LLMs (**Gated DeltaNet / GDN** and **Kimi Delta Attention / KDA**).
 
 ---
 
@@ -18,19 +18,19 @@ of the fused kernels described below.
 
 ## Algorithm Summary
 
-### 1. Pure Regular-Format `BCH-Alt` (Hardware-Regularity & Throughput Track)
+### 1. Pure Regular-Format `BCHQ` (Hardware-Regularity & Throughput Track)
 
 To overcome both **structured outliers** and **anisotropic channel sensitivity** ($Q_u, \gamma_u, M_j$) under pure low-bit state formats (`INT8`, `INT6`, `INT4`, `NF4`, `NVFP4`):
 
 $$S_q = W_k^{-1} H_k^\top \mathcal{Q}_b\!\left(H_k W_k S W_v H_v\right) H_v^\top W_v^{-1}$$
 
-### 2. `BCH-Hybrid-Persistent` (Ultra-Long 4-Bit Reasoning Track)
+### 2. `BCHQ-HP` (Ultra-Long 4-Bit Reasoning Track)
 
-For ultra-long reasoning chains ($>16\text{K}$ tokens), `BCH-Hybrid-Persistent` pairs a compact FP16 rank-$r$ compensator with `BCH-Alt` residual NF4 quantization:
+For ultra-long reasoning chains ($>16\text{K}$ tokens), `BCHQ-HP` pairs a compact FP16 rank-$r$ compensator with `BCHQ` residual NF4 quantization:
 
 $$S_q = L R + W_k^{-1} H_k^\top \mathcal{Q}_b\!\left(H_k W_k (S - L R) W_v H_v\right) H_v^\top W_v^{-1}$$
 
-At each window boundary ($W=64$, matching FlashLinearAttention's native chunk size), subspace iteration is warm-started from the previous window's orthonormal left basis $U_{t-W}$ blended with a $10^{-3}$ exploratory probe, followed by 3 subspace iterations and twice-orthogonalized modified Gram–Schmidt. At $r=6, G=16$, `BCH-Hybrid-Persistent` uses **6.50 effective bits** (strictly fewer than `LeapQuant` at `6.625` bits).
+At each window boundary ($W=64$, matching FlashLinearAttention's native chunk size), subspace iteration is warm-started from the previous window's orthonormal left basis $U_{t-W}$ blended with a $10^{-3}$ exploratory probe, followed by 3 subspace iterations and twice-orthogonalized modified Gram–Schmidt. At $r=6, G=16$, `BCHQ-HP` uses **6.50 effective bits** (strictly fewer than `LeapQuant` at `6.625` bits).
 
 ### 3. Core Components
 
@@ -42,19 +42,21 @@ At each window boundary ($W=64$, matching FlashLinearAttention's native chunk si
    - `Naive AbsMax` — group-wise symmetric `INT8` / `INT6` / `INT4` / `NF4` / `NVFP4`
    - `DAMP` (arXiv:2608.27513) — decay-aware mixed precision (top-$\kappa$ high-risk key channels in FP16)
    - `LeapQuant` (arXiv:2609.38166) — low-rank FP16 compensator tokens + row residual smoothing + group quantization (with equivalent single-kernel Triton fused readout)
-   - `BCH-Alt` & `BCH-Hybrid-Persistent` (Ours)
+   - `BCHQ` (`--method bch_alt`) & `BCHQ-HP` (`--method bch_hybrid`) (Ours)
 
 ---
 
-## Verified Headline Results (`Qwen3.5-9B`)
+## Verified Final Report Results (`Qwen3.5-9B`)
 
 | Benchmark | Method | Eff. Bits | Result |
 |---|---|---:|---|
-| **WikiText-2 PPL** (204K tok, `W=16, G=32`) | `BCH-Alt (NF4)` vs `LeapQuant (INT4)` | **4.50** vs 6.12 | **7.6998** (beats FP16 `7.7070`) vs `8.1212` |
-| **AIME 2026 / GPQA** (32K, pure non-compensator) | `BCH-Alt (INT6)` (`W=16, G=32`) | **6.50** | **53.33% / 64.65%** (vs `TurboQuant 6-bit` `19.3% / 33.2%`) |
-| **AIME 2026** (32K, 4-bit hybrid, PRO 6000) | `BCH-Hybrid-Persistent (NF4, r=6, W=64, G=16)` | **6.50** | **60.00% (18/30)** overall; **100.0% (17/17)** on finished `<32K` items |
-| **AIME 2026** (64K, 4-bit hybrid, PRO 6000) | `BCH-Hybrid-Persistent (NF4, r=6, W=64, G=16)` | **6.50** | **83.33% (25/30)** overall; **96.2% (25/26)** on finished `<64K` items |
-| **RTX PRO 6000 Efficiency** (`B=64, W=16, G=32`) | `BCH-Alt (INT4 / INT6)` vs `LeapQuant` | **4.50 / 6.50** | Readout **`0.023 ms`** (beats FP16 `0.027 ms`), Quant **`8.30–8.35×`** faster |
+| **AIME 2026** (64K, RTX PRO 6000) | `BCHQ-HP (NF4, r=6, W=64, G=16)` | **6.50** | **83.33%** overall (**96.2%** on completed `<64K` items; beats BF16 `64.79%`, matches LeapQuant `85.00%` at `6.625` bits / 81K cap)\* |
+| **AIME 2026** (pure non-compensator) | `BCHQ (INT6, W=16, G=32)` | **6.50** | **53.33%** (vs. `BCHQ INT4` `1.67%`) |
+| **WikiText-2 PPL** (204K tok, `W=16, G=32`) | `BCHQ (NF4)` vs `LeapQuant (INT4)` | **4.50** vs 6.12 | **7.6998** (beats FP16 `7.7070`) vs `8.1212` |
+| **RTX PRO 6000 Efficiency** (`B=64, W=16, G=32`) | `BCHQ (INT4 / INT6)` vs `LeapQuant` | **4.50 / 6.50** | **7.10×** memory reduction (`432.4 MB` vs `3072.0 MB`), Readout **`0.023 ms`** (beats FP16 `0.027 ms`), Quant **`8.30–8.35×`** faster |
+| **One-Layer Latency Scaling** (`B=256, W=16, G=32`) | `BCHQ (INT4)` vs FP32 / FP16 / LeapQuant | **4.50** | Readout **`0.0585 ms`** (`6.22×` vs FP32, `3.34×` vs FP16); Amortized **`0.1306 ms`** (**`2.78×`** vs FP32, **`1.76×`** vs FP16, **`4.53×`** vs LeapQuant) |
+
+\* Among the 4 items truncated at 64K tokens, 3 (`aime2026_014`, `027`, `028`) remained coherent multi-step reasoning hitting the 64K budget, and only 1 (`aime2026_009`) entered a late repetition loop. All corresponding raw result artifacts are stored under `results/pro6000/`.
 
 ---
 
@@ -113,17 +115,17 @@ uv run python scripts/exp3a_wikitext_eval.py \
 ```
 Prints a terminal comparison table with relative MSE reduction ratios (`OutMSE vs Naive`, `OutMSE vs LeapQ`) and exports JSON, CSV, LaTeX `.tex`, and PNG/PDF figures.
 
-### Experiment 3B — Reasoning Benchmarks (`AIME 2026` & `GPQA-Diamond`)
+### Experiment 3B — Long-Horizon Reasoning (`AIME 2026`, 64K)
 ```bash
 uv run python scripts/exp3b_reasoning_eval.py \
   --model Qwen/Qwen3.5-9B --model-label Qwen3.5-9B \
-  --calibration results/qwen35_9b_h32k_g16.pt \
+  --calibration results/pro6000/calibration/qwen35_9b_h32k_g16.pt \
   --benchmark aime_2026 --method bch_hybrid --precision nf4 --hybrid-rank 6 \
-  --window-size 64 --group-size 16 --max-new-tokens 32768 --batch-size 15 \
+  --window-size 64 --group-size 16 --max-new-tokens 65536 --batch-size 12 \
   --temperature 1.0 --top-p 0.95 --top-k 20 --seed 0 \
-  --output-dir results/exp3b
+  --output-dir results/pro6000/pro6000_aime_64k
 ```
-Supports `--benchmark {aime_2026,gpqa_diamond}`, `--method {fp16,naive,damp,leapquant,bch_alt,bch_v2,bch_v3,bch_hybrid}`, `--precision {fp16,int8,int6,int4,nf4,nvfp4}`, sampling (`--temperature`, `--top-p`, `--top-k`, `--seed`), resumable JSONL checkpointing, and `--shard-count` / `--shard-index` for multi-GPU servers.
+Supports `--benchmark {aime_2026,gpqa_diamond}`, `--method {fp16,naive,damp,leapquant,bch_alt,bch_hybrid}`, `--precision {fp16,int8,int6,int4,nf4,nvfp4}`, sampling (`--temperature`, `--top-p`, `--top-k`, `--seed`), resumable JSONL checkpointing, and `--shard-count` / `--shard-index` for multi-GPU servers.
 
 ### Experiment 4 — Efficiency (Memory Bandwidth & Runtime Speed)
 ```bash
