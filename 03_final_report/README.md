@@ -53,6 +53,7 @@ At each window boundary ($W=64$, matching FlashLinearAttention's native chunk si
 | **WikiText-2 PPL** (204K tok, `W=16, G=32`) | `BCH-Alt (NF4)` vs `LeapQuant (INT4)` | **4.50** vs 6.12 | **7.6998** (beats FP16 `7.7070`) vs `8.1212` |
 | **AIME 2026 / GPQA** (32K, pure non-compensator) | `BCH-Alt (INT6)` (`W=16, G=32`) | **6.50** | **53.33% / 64.65%** (vs `TurboQuant 6-bit` `19.3% / 33.2%`) |
 | **AIME 2026** (32K, 4-bit hybrid, PRO 6000) | `BCH-Hybrid-Persistent (NF4, r=6, W=64, G=16)` | **6.50** | **60.00% (18/30)** overall; **100.0% (17/17)** on finished `<32K` items |
+| **AIME 2026** (64K, 4-bit hybrid, PRO 6000) | `BCH-Hybrid-Persistent (NF4, r=6, W=64, G=16)` | **6.50** | **83.33% (25/30)** overall; **96.2% (25/26)** on finished `<64K` items |
 | **RTX PRO 6000 Efficiency** (`B=64, W=16, G=32`) | `BCH-Alt (INT4 / INT6)` vs `LeapQuant` | **4.50 / 6.50** | Readout **`0.023 ms`** (beats FP16 `0.027 ms`), Quant **`8.30–8.35×`** faster |
 
 ---
