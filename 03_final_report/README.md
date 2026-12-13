@@ -1,24 +1,47 @@
-# 03 — Final Report Codebase (`BCH-Alt` Recurrent-State Quantization)
+# 03 — Final Report Codebase (`BCH-Alt` & `BCH-Hybrid-Persistent`)
 
-Clean, reproducible, `uv`-managed experimental codebase supporting the CSCI5540 Final Report on **BCH-Alt (Bilateral Channel-Scaled Hadamard Alternating Optimization)** for hybrid linear-attention LLMs (**Gated DeltaNet / GDN** and **Kimi Delta Attention / KDA**).
+Clean, reproducible, `uv`-managed experimental codebase supporting the CSCI5540 Final Report on **BCH-Alt (Bilateral Channel-Scaled Hadamard Alternating Optimization)** and **BCH-Hybrid-Persistent** for hybrid linear-attention LLMs (**Gated DeltaNet / GDN** and **Kimi Delta Attention / KDA**).
 
 ---
 
-## Algorithm Summary (`BCH-Alt`)
+## Algorithm Summary
 
-To overcome both **structured outliers** and **anisotropic channel sensitivity** ($Q_u, \gamma_u, M_j$) under pure low-bit state formats (INT4 / NF4 / INT8, `window_size=16`, `group_size=32`):
+### 1. Pure Regular-Format `BCH-Alt` (Hardware-Regularity & Throughput Track)
+
+To overcome both **structured outliers** and **anisotropic channel sensitivity** ($Q_u, \gamma_u, M_j$) under pure low-bit state formats (`INT8`, `INT6`, `INT4`, `NF4`, `NVFP4`):
 
 $$S_q = W_k^{-1} H_k^\top \mathcal{Q}_b\!\left(H_k W_k S W_v H_v\right) H_v^\top W_v^{-1}$$
 
-1. **Offline WikiText-2 Calibration (`scripts/calibrate.py`)**: Single FP16/BF16 forward pass over 35 chunks × 2048 tokens (`Salesforce/wikitext` or `mindchain/wikitext2`) collecting $E_{u,j} = \mathbb{E}[S_{u,j}^2]$, $Q_u = \mathbb{E}[q_{t,u}^2]$, $\rho_u = \mathbb{E}[\alpha_{t,u}(1-\beta_t k_{t,u}^2)] \implies \gamma_u = \frac{1-\rho_u^{2T}}{1-\rho_u^{2p}}$, and $M_j = \|W_O[:, j]\cdot g_{\text{norm},j}\|_2^2$.
+### 2. `BCH-Hybrid-Persistent` (Ultra-Long 4-Bit Reasoning Track)
+
+For ultra-long reasoning chains ($>16\text{K}$ tokens), `BCH-Hybrid-Persistent` pairs a compact FP16 rank-$r$ compensator with `BCH-Alt` residual NF4 quantization:
+
+$$S_q = L R + W_k^{-1} H_k^\top \mathcal{Q}_b\!\left(H_k W_k (S - L R) W_v H_v\right) H_v^\top W_v^{-1}$$
+
+At each window boundary ($W=64$, matching FlashLinearAttention's native chunk size), subspace iteration is warm-started from the previous window's orthonormal left basis $U_{t-W}$ blended with a $10^{-3}$ exploratory probe, followed by 3 subspace iterations and twice-orthogonalized modified Gram–Schmidt. At $r=6, G=16$, `BCH-Hybrid-Persistent` uses **6.50 effective bits** (strictly fewer than `LeapQuant` at `6.625` bits).
+
+### 3. Core Components
+
+1. **Offline WikiText-2 Calibration (`scripts/calibrate.py`)**: Single FP16/BF16 forward pass over WikiText-2 chunks (`--horizon 32768` supported) collecting $E_{u,j}$, $Q_u$, $\rho_u \implies \gamma_u$, and $M_j = \|W_O[:, j]\cdot g_{\text{norm},j}\|_2^2$.
 2. **Globally Convex Closed-Form 1/4-Power BCD Solver (`src/bch_report/calibration.py`)**: Solves the log-domain Geometric Program via alternating Cauchy–Schwarz 1/4-power updates with exact projection onto $\{\prod w_i = 1\} \cap [0.05, 20.0]$ and verifies KKT global optimality.
-3. **2D Fast Walsh–Hadamard Rotation (`src/bch_report/hadamard.py`) & Portable Triton Fused Kernels (`src/bch_report/triton_kernels.py`)**: $O(d \log d)$ orthonormal rotation homogenizing outliers into near-i.i.d. Gaussian coordinates — making **NF4** naturally matched to post-rotation states at the exact same ~4.5 effective bits as INT4. Includes portable Triton JIT fused INT4/NF4 state readout & INT4 group-pack kernels (zero FP32 state writeback to HBM, running identically on RTX 3070, A100, RTX 4090, and H100 with automatic PyTorch fallback on CPU).
+3. **2D Fast Walsh–Hadamard Rotation (`src/bch_report/hadamard.py`) & Portable Triton Fused Kernels (`src/bch_report/triton_kernels.py`)**: Single-kernel fused readouts (7-stage pure-register 1D FWHT + on-the-fly `INT8`/`INT6`/`INT4`/`NF4`/`NVFP4` dequantization, zero intermediate HBM writeback) and two-stage zero-spill SRAM BF16 Tensor-Core 2D-FWHT + register-resident group quantization. Verified across NVIDIA Ampere (RTX 3070 `sm_86`), Hopper (H100 `sm_90`), and Blackwell (RTX PRO 6000 `sm_120`).
 4. **Unified Comparison Baselines (`src/bch_report/quantizers.py`)**:
-   - `Full Precision (FP16 / FP32)` — lossless ceiling
-   - `Naive AbsMax` — group-32 symmetric INT8 / INT4
-   - `DAMP` (arXiv:2608.27513) — decay-aware mixed precision (top-$\kappa$ high-risk key channels in FP16, rest in group-32 INT8 / INT4)
-   - `LeapQuant` (arXiv:2609.38166) — low-rank FP16 compensator tokens + row residual smoothing + group-32 INT8 / INT4
-   - `BCH-Alt (Ours)` — bilateral scaled 2D FWHT + group-32 INT8 / packed INT4 / packed NF4 (plus 1D `BCH-v2` ablation)
+   - `Full Precision (FP16 / BF16 / FP32)` — lossless ceiling
+   - `Naive AbsMax` — group-wise symmetric `INT8` / `INT6` / `INT4` / `NF4` / `NVFP4`
+   - `DAMP` (arXiv:2608.27513) — decay-aware mixed precision (top-$\kappa$ high-risk key channels in FP16)
+   - `LeapQuant` (arXiv:2609.38166) — low-rank FP16 compensator tokens + row residual smoothing + group quantization (with equivalent single-kernel Triton fused readout)
+   - `BCH-Alt` / `BCH-v3` / `BCH-Hybrid-Persistent` (Ours)
+
+---
+
+## Verified Headline Results (`Qwen3.5-9B`)
+
+| Benchmark | Method | Eff. Bits | Result |
+|---|---|---:|---|
+| **WikiText-2 PPL** (204K tok, `W=16, G=32`) | `BCH-Alt (NF4)` vs `LeapQuant (INT4)` | **4.50** vs 6.12 | **7.6998** (beats FP16 `7.7070`) vs `8.1212` |
+| **AIME 2026 / GPQA** (32K, pure non-compensator) | `BCH-Alt (INT6)` (`W=16, G=32`) | **6.50** | **53.33% / 64.65%** (vs `TurboQuant 6-bit` `19.3% / 33.2%`) |
+| **AIME 2026** (32K, 4-bit hybrid, PRO 6000) | `BCH-Hybrid-Persistent (NF4, r=6, W=64, G=16)` | **6.50** | **60.00% (18/30)** overall; **100.0% (17/17)** on finished `<32K` items |
+| **RTX PRO 6000 Efficiency** (`B=64, W=16, G=32`) | `BCH-Alt (INT4 / INT6)` vs `LeapQuant` | **4.50 / 6.50** | Readout **`0.023 ms`** (beats FP16 `0.027 ms`), Quant **`8.30–8.35×`** faster |
 
 ---
 
@@ -81,11 +104,13 @@ Prints a terminal comparison table with relative MSE reduction ratios (`OutMSE v
 ```bash
 uv run python scripts/exp3b_reasoning_eval.py \
   --model Qwen/Qwen3.5-9B --model-label Qwen3.5-9B \
-  --calibration results/qwen35_9b_calib.pt \
-  --benchmark aime_2026 --method bch_alt --precision int4 \
-  --output-dir results/exp3b --window-size 16 --group-size 32
+  --calibration results/qwen35_9b_h32k_g16.pt \
+  --benchmark aime_2026 --method bch_hybrid --precision nf4 --hybrid-rank 6 \
+  --window-size 64 --group-size 16 --max-new-tokens 32768 --batch-size 15 \
+  --temperature 1.0 --top-p 0.95 --top-k 20 --seed 0 \
+  --output-dir results/exp3b
 ```
-Supports `--benchmark {aime_2026,gpqa_diamond}`, `--method {fp16,naive,damp,leapquant,bch_alt,bch_v2}`, `--precision {fp16,int8,int4,nf4}`, resumable JSONL checkpointing, and `--shard-count` / `--shard-index` for multi-GPU servers.
+Supports `--benchmark {aime_2026,gpqa_diamond}`, `--method {fp16,naive,damp,leapquant,bch_alt,bch_v2,bch_v3,bch_hybrid}`, `--precision {fp16,int8,int6,int4,nf4,nvfp4}`, sampling (`--temperature`, `--top-p`, `--top-k`, `--seed`), resumable JSONL checkpointing, and `--shard-count` / `--shard-index` for multi-GPU servers.
 
 ### Experiment 4 — Efficiency (Memory Bandwidth & Runtime Speed)
 ```bash

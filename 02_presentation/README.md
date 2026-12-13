@@ -1,4 +1,4 @@
-# 02 — Presentation Materials (`Presentation 時用的`)
+# 02 — Presentation Materials
 
 This directory contains the reproducible H100 benchmark suite, published JSON telemetry, and LaTeX result table used for the CSCI5540 project presentation.
 

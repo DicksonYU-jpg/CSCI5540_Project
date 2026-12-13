@@ -4,9 +4,9 @@ This repository is organized into **three clearly separated categories** reflect
 
 | Category | Directory | Purpose & Contents |
 |---|---|---|
-| **1. Exploratory & Tested Experiments** (`我們測試過的`) | [`01_exploratory_experiments/`](01_exploratory_experiments/) | Early weight quantization (`AWQ`, `HQQ`, `GPTQ`, `QuaRot`, `SpinQuant`, `FlatQuant`), `KIVI` KV-cache quantization + `Qwen3-1.7B` logs, and intermediate `LeapQuant` adaptive/dual-budget/MGSM-MBPP study prototypes. |
-| **2. Presentation Materials** (`Presentation 時用的`) | [`02_presentation/`](02_presentation/) | H100 `Qwen3.5-0.8B` LeapQuant window & bit-width sweep (`tinyMMLU` / `tinyGSM8k`), published JSON telemetry, and presentation LaTeX table (`main.tex`) demonstrating 4-bit LeapQuant accuracy collapse. |
-| **3. Final Report Codebase** (`Final Report 用的`) | [`03_final_report/`](03_final_report/) | Clean, `uv`-managed, reproducible **BCH-Alt** codebase supporting **GDN** (`Qwen3.5-0.8B / 9B`) & **KDA** (`Kimi-K3-0.40B / Ling-3.0-tiny`), all 5 methods (`Full Precision`, `Naive`, `DAMP`, `LeapQuant`, `BCH-Alt INT8/INT4/NF4`), and **Experiments 1–4** with terminal tables, LaTeX tables, and publication-quality figures. |
+| **1. Exploratory & Early Experiments** | [`01_exploratory_experiments/`](01_exploratory_experiments/) | Early weight quantization (`AWQ`, `HQQ`, `GPTQ`, `QuaRot`, `SpinQuant`, `FlatQuant`), `KIVI` KV-cache quantization + `Qwen3-1.7B` logs, and early `LeapQuant` prototypes. |
+| **2. Presentation Materials** | [`02_presentation/`](02_presentation/) | H100 `Qwen3.5-0.8B` LeapQuant window & bit-width sweep (`tinyMMLU` / `tinyGSM8k`), published JSON telemetry, and presentation LaTeX table (`main.tex`). |
+| **3. Final Report Codebase** | [`03_final_report/`](03_final_report/) | Clean, `uv`-managed, reproducible **BCH-Alt** & **BCH-Hybrid-Persistent** codebase supporting **GDN** (`Qwen3.5-0.8B / 9B`) & **KDA** (`Kimi-K3-0.40B / Ling-3.0-tiny`), portable single-kernel Triton fused kernels (`INT8`, `INT6`, `INT4`, `NF4`, `NVFP4`), and **Experiments 1–4** with verified RTX PRO 6000 Blackwell & RTX 3070 results. |
 
 ---
 

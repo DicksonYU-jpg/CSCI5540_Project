@@ -1,4 +1,4 @@
-# 01 — Exploratory & Tested Experiments (`我們測試過的`)
+# 01 — Exploratory & Early Experiments
 
 This directory archives all exploratory quantization pipelines, early prototypes, and intermediate study runs conducted during the CSCI5540 project before converging on the final BCH-Alt recurrent-state quantization methodology.
 
