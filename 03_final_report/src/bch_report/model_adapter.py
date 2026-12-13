@@ -208,6 +208,9 @@ class LinearAttentionAdapter:
 
     def reset_decode_states(self) -> None:
         self.decode_states.clear()
+        for q in self.quantizers.values():
+            if hasattr(q, "reset_state"):
+                q.reset_state()
 
     def reset_metrics(self) -> None:
         self.metrics.clear()

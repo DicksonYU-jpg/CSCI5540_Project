@@ -770,7 +770,7 @@ class BCHHybridQuantizer(BaseStateQuantizer):
         precision: str = "nf4",
         group_size: int = 32,
         rank: int = 2,
-        power_iters: int = 2,
+        power_iters: int = 3,
         exact_svd: bool = False,
         compensator_dtype: torch.dtype = torch.float16,
     ) -> None:
@@ -779,21 +779,69 @@ class BCHHybridQuantizer(BaseStateQuantizer):
             raise ValueError(f"BCHHybridQuantizer expects int8/int6/int4/nf4/nvfp4, got {precision}")
         self.transform = transform
         self.rank = int(rank)
+        self.power_iters = int(power_iters)
+        self.exact_svd = bool(exact_svd)
         self.compensator_dtype = compensator_dtype
         self._bch = BCHAltQuantizer(transform=transform, precision=self.precision, group_size=group_size)
         self._comp = LeapQuantQuantizer(
             precision="int4",
             group_size=group_size,
             rank=self.rank,
-            power_iters=power_iters,
-            exact_svd=exact_svd,
+            power_iters=self.power_iters,
+            exact_svd=self.exact_svd,
             compensator_dtype=compensator_dtype,
         )
+        self._prev_basis: Optional[torch.Tensor] = None
+
+    def reset_state(self) -> None:
+        self._prev_basis = None
+
+    def _fit_persistent_compensators(self, state: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        """Warm-started persistent subspace tracking across windows (near-exact SVD without cuSOLVER cost)."""
+        r = min(self.rank, state.shape[-2], state.shape[-1])
+        if r <= 0:
+            return (
+                state.new_empty((*state.shape[:-1], 0)),
+                state.new_empty((*state.shape[:-2], 0, state.shape[-1])),
+            )
+        if self.exact_svd:
+            return self._comp._fit_compensators(state, r)
+
+        transposed = state.transpose(-1, -2)
+        if (
+            self._prev_basis is not None
+            and self._prev_basis.shape == (*state.shape[:-1], r)
+            and self._prev_basis.device == state.device
+        ):
+            # Warm-start from previous window's orthonormal basis + tiny probe for newly emerging modes
+            probe = self._comp._col_norm(state @ self._comp._get_probe(state.shape[-1], r, state.device))
+            projected = self._comp._col_norm(self._prev_basis + 1e-3 * probe)
+        else:
+            projected = self._comp._col_norm(state @ self._comp._get_probe(state.shape[-1], r, state.device))
+
+        for _ in range(self.power_iters):
+            projected = self._comp._col_norm(state @ self._comp._col_norm(transposed @ projected))
+
+        # Twice-orthogonalized modified Gram-Schmidt for machine-precision rank stability
+        basis = torch.empty_like(projected)
+        for col in range(r):
+            d = projected[..., col : col + 1]
+            if col > 0:
+                prev = basis[..., :col]
+                prev_t = prev.transpose(-1, -2)
+                d = d - prev @ (prev_t @ d)
+                d = d - prev @ (prev_t @ d)
+            norm = torch.linalg.vector_norm(d, dim=-2, keepdim=True)
+            basis[..., col : col + 1] = (d / norm.clamp_min(1e-8)) * (norm > 1e-8)
+
+        self._prev_basis = basis.detach()
+        right = basis.transpose(-1, -2) @ state
+        return basis, right
 
     def quantize(self, state: torch.Tensor) -> QuantizedState:
         xf = state.float()
         if self.rank > 0:
-            left_f, right_f = self._comp._fit_compensators(xf, self.rank)
+            left_f, right_f = self._fit_persistent_compensators(xf)
             left = left_f.to(self.compensator_dtype).contiguous()
             right = right_f.to(self.compensator_dtype).contiguous()
             residual = xf - (left.float() @ right.float())
