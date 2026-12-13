@@ -4,6 +4,18 @@ Clean, reproducible, `uv`-managed experimental codebase supporting the CSCI5540 
 
 ---
 
+## Task-level quality evaluation: MGSM, MBPP and MBPP+
+
+For the Qwen3.5-9B comparison of Native BF16, the local LeapQuant reference and
+BCH-Alt, follow the **[MGSM and MBPP/MBPP+ run guide](../01_exploratory_experiments/leapquant_prototypes/docs/bch-benchmark-guide.md)**.
+Each method answers 250 English math questions and generates 378 programs.
+MBPP uses the base tests; MBPP+ requires passing both base and additional tests.
+
+The [reference runner](../01_exploratory_experiments/leapquant_prototypes/leapquant/study/native_baseline.py)
+has its own environment, calibration and grading steps. The scripts in this
+directory do not run that comparison. Its generation timings are not measurements
+of the fused kernels described below.
+
 ## Algorithm Summary
 
 ### 1. Pure Regular-Format `BCH-Alt` (Hardware-Regularity & Throughput Track)

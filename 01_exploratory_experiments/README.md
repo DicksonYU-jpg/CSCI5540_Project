@@ -1,6 +1,9 @@
-# 01 — Exploratory & Early Experiments
+# 01 — Exploratory Experiments & Task Evaluation
 
-This directory archives all exploratory quantization pipelines, early prototypes, and intermediate study runs conducted during the CSCI5540 project before converging on the final BCH-Alt recurrent-state quantization methodology.
+**Looking for MGSM, MBPP or MBPP+?** Start with the [Qwen3.5-9B run guide](leapquant_prototypes/docs/bch-benchmark-guide.md).
+The [task evaluation code](leapquant_prototypes/leapquant/study/) lives here alongside
+the earlier quantization experiments. Use the study environment inside
+`leapquant_prototypes/` rather than the final report's `uv` environment.
 
 ## Structure
 
@@ -8,7 +11,7 @@ This directory archives all exploratory quantization pipelines, early prototypes
 |---|---|---|
 | [`weight_quantization/`](weight_quantization/) | Weight-only fake-quantization runners (`AWQ`, `HQQ`, `GPTQ`, `QuaRot`, `SpinQuant`, `FlatQuant`) on `Qwen3.5-0.8B` | Established baseline quantization harness; confirmed that for hybrid linear-attention LLMs, recurrent state memory/bandwidth—not only weights—is a primary bottleneck at low bit-widths. |
 | [`kv_cache_kivi/`](kv_cache_kivi/) | Packed 2/4-bit `KIVI` KV-cache quantization (`kv_cache/kivi_core.py`) + paired Qwen3 quality evaluator (`evaluator.py`) + `Qwen3-1.7B` tinyMMLU/tinyGSM8k logs | Validated KV-cache compression on full-attention layers; highlighted that linear-attention layers maintain fixed-size 2D recurrent state matrices $S_t \in \mathbb{R}^{d_k \times d_v}$ requiring dedicated state quantization. |
-| [`leapquant_prototypes/`](leapquant_prototypes/) | Adaptive/layerwise/dual-budget/theory-selection LeapQuant prototypes (`leapquant/`), earlier MGSM/MBPP 4-arm BCH harness (`leapquant/study/`), and diagnostic evidence JSONs | Explored per-layer precision/window allocation, theory-based error surrogates, and early BCH-Alt prototyping that directly informed the unified final report codebase in [`../03_final_report/`](../03_final_report/). |
+| [`leapquant_prototypes/`](leapquant_prototypes/) | Paired MGSM and MBPP/MBPP+ evaluation, BCH ablations and adaptive/layerwise/dual-budget/theory-selection LeapQuant prototypes | The task comparison uses Native BF16, the local LeapQuant reference and BCH-Alt. The [final report suite](../03_final_report/) uses separate launchers and kernels. |
 
 ## Notes
 
