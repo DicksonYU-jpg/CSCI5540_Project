@@ -1,0 +1,29 @@
+\begin{table}[htbp]
+  \centering
+  \caption{Memory bandwidth and compression latency comparison on NVIDIA RTX PRO 6000 Blackwell Server Edition ($B=64$, $L=24$, $H=32$, $128\times 128$, $W=16$, $G=32$).}
+  \label{tab:exp4-efficiency}
+  \small
+  \begin{tabular}{@{}lrrrrr@{}}
+    \toprule
+    Method & Eff. Bits & State Mem (MB) & Quant (ms) & Readout (ms) & Total/Tok (ms) \\
+    \midrule
+    FP32 Baseline & 32.00 & 3072.00 & 0.002 & 0.023 & 0.0233 \\
+    FP16 Baseline & 16.00 & 1536.00 & 0.137 & 0.027 & 0.0354 \\
+    Naive AbsMax (INT8) & 8.50 & 816.00 & 0.431 & 0.020 & 0.0469 \\
+    DAMP (INT8) & 10.02 & 962.26 & 0.564 & 0.032 & 0.0673 \\
+    LeapQuant (INT8) & 9.62 & 924.00 & 1.921 & 0.027 & 0.1472 \\
+    BCH-Alt / Ours (INT8) & 8.50 & 816.40 & 0.253 & 0.049 & 0.0652 \\
+    BCH-Alt / Ours (INT6) & 6.50 & 624.40 & 0.246 & 0.023 & 0.0382 \\
+    Naive AbsMax (INT4) & 4.50 & 432.00 & 0.418 & 0.022 & 0.0482 \\
+    DAMP (INT4) & 6.84 & 656.26 & 0.561 & 0.032 & 0.0667 \\
+    LeapQuant (INT4) & 6.12 & 588.00 & 2.057 & 0.027 & 0.1552 \\
+    LeapQuant (NVFP4) & 6.12 & 588.00 & 2.164 & 0.040 & 0.1754 \\
+    BCH-Alt / Ours (INT4) & 4.50 & 432.40 & 0.248 & 0.023 & 0.0388 \\
+    BCH-Alt / Ours (NF4) & 4.50 & 432.40 & 0.435 & 0.037 & 0.0645 \\
+    BCH-Alt / Ours (NVFP4) & 4.50 & 432.40 & 0.423 & 0.036 & 0.0627 \\
+    BCH-Hybrid (NF4, r=2) & 5.00 & 480.40 & 1.366 & 0.075 & 0.1601 \\
+    BCH-Hybrid (NVFP4, r=2) & 5.00 & 480.40 & 1.343 & 0.066 & 0.1501 \\
+    BCH-v2 1D (INT4) & 4.50 & 432.20 & 0.149 & 0.034 & 0.0437 \\
+    \bottomrule
+  \end{tabular}
+\end{table}

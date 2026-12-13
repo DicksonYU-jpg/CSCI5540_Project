@@ -552,21 +552,21 @@ def load_model_and_tokenizer(
     if tokenizer.pad_token is None and tokenizer.eos_token is not None:
         tokenizer.pad_token = tokenizer.eos_token
 
+    load_kwargs = dict(
+        dtype=torch_dtype,
+        device_map=device_map,
+        trust_remote_code=trust_remote_code,
+        use_kernels=False,
+    )
+
     try:
-        model = AutoModelForCausalLM.from_pretrained(
-            model_name_or_path,
-            dtype=torch_dtype,
-            device_map=device_map,
-            trust_remote_code=trust_remote_code,
-        )
+        model = AutoModelForCausalLM.from_pretrained(model_name_or_path, **load_kwargs)
+    except TypeError:
+        load_kwargs.pop("use_kernels", None)
+        model = AutoModelForCausalLM.from_pretrained(model_name_or_path, **load_kwargs)
     except ValueError:
         # Some multimodal-wrapped models (e.g., KimiK3ForConditionalGeneration) use AutoModel
         from transformers import AutoModel
-        model = AutoModel.from_pretrained(
-            model_name_or_path,
-            dtype=torch_dtype,
-            device_map=device_map,
-            trust_remote_code=trust_remote_code,
-        )
+        model = AutoModel.from_pretrained(model_name_or_path, **load_kwargs)
     model.eval()
     return model, tokenizer

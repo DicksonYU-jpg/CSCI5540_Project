@@ -60,6 +60,10 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--leap-rank", type=int, default=None, help="Optional override for LeapQuant compensator rank")
     p.add_argument("--batch-size", type=int, default=1, help="Batch size for autoregressive generation")
     p.add_argument("--max-new-tokens", type=int, default=4096)
+    p.add_argument("--temperature", type=float, default=0.0, help="Sampling temperature (>0 enables do_sample=True; Qwen3.5 Thinking recommends 0.6 or 1.0)")
+    p.add_argument("--top-p", type=float, default=0.95, help="Top-p nucleus sampling (used when --temperature > 0)")
+    p.add_argument("--top-k", type=int, default=20, help="Top-k sampling (used when --temperature > 0)")
+    p.add_argument("--seed", type=int, default=0, help="Random seed for sampling")
     p.add_argument("--disable-thinking", action="store_true", help="Pass enable_thinking=False in chat template for concise CoT")
     p.add_argument("--max-items", type=int, default=None, help="Optional cap for smoke testing")
     p.add_argument("--shard-count", type=int, default=1)
@@ -107,6 +111,8 @@ def main() -> int:
         run_tag += f"_r{args.hybrid_rank}"
     elif args.method == "leapquant" and args.leap_rank is not None:
         run_tag += f"_r{args.leap_rank}"
+    if args.temperature > 0.0:
+        run_tag += f"_t{args.temperature:g}"
     if args.shard_count > 1:
         run_tag += f"_shard{args.shard_index}of{args.shard_count}"
 
@@ -201,14 +207,23 @@ def main() -> int:
             )
 
             t0 = time.perf_counter()
-            with torch.no_grad():
-                gen_ids = model.generate(
-                    **enc,
-                    max_new_tokens=args.max_new_tokens,
-                    do_sample=False,
-                    use_cache=True,
-                    pad_token_id=tokenizer.pad_token_id,
+            gen_kwargs = dict(
+                max_new_tokens=args.max_new_tokens,
+                use_cache=True,
+                pad_token_id=tokenizer.pad_token_id,
+            )
+            if args.temperature > 0.0:
+                torch.manual_seed(args.seed + start)
+                gen_kwargs.update(
+                    do_sample=True,
+                    temperature=args.temperature,
+                    top_p=args.top_p,
+                    top_k=args.top_k,
                 )
+            else:
+                gen_kwargs["do_sample"] = False
+            with torch.no_grad():
+                gen_ids = model.generate(**enc, **gen_kwargs)
             elapsed = time.perf_counter() - t0
             per_item_elapsed = elapsed / max(len(batch), 1)
 
