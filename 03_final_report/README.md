@@ -30,7 +30,7 @@ At each window boundary ($W=64$, matching FlashLinearAttention's native chunk si
    - `Naive AbsMax` — group-wise symmetric `INT8` / `INT6` / `INT4` / `NF4` / `NVFP4`
    - `DAMP` (arXiv:2608.27513) — decay-aware mixed precision (top-$\kappa$ high-risk key channels in FP16)
    - `LeapQuant` (arXiv:2609.38166) — low-rank FP16 compensator tokens + row residual smoothing + group quantization (with equivalent single-kernel Triton fused readout)
-   - `BCH-Alt` / `BCH-v3` / `BCH-Hybrid-Persistent` (Ours)
+   - `BCH-Alt` & `BCH-Hybrid-Persistent` (Ours)
 
 ---
 
